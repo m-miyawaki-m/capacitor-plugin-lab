@@ -116,7 +116,7 @@ Execution failed for task ':capacitor-mock-scanner:bundleDebugAar'.
 2. 依存しているライブラリを、メーカーのドキュメントで確かめる（例: `androidx.camera:camera-core:1.4.0`）
 3. 次のどちらかで Maven の形にする
    - Gradle の `maven-publish` で公開する（このリポジトリの `sdk-aar/build.gradle` が例）
-   - Maven の `mvn install:install-file` を使い、`-DpomFile` に依存を書いた POM を指定する
+   - Maven の `mvn deploy:deploy-file -Dfile=vendor-scanner-2.3.0.aar -DpomFile=vendor-scanner-2.3.0.pom -Durl=file:///C:/path/to/vendor-maven` を使う（POM に依存を書いておく。`install:install-file` は既定では `~/.m2` に入るので、使うなら `-DlocalRepositoryPath` で `vendor-maven` を指定する）
 4. `vendor-maven/グループのパス/名前/版/` に、aar と POM が並んでいることを確かめる
 5. プラグインとアプリの両方から、リポジトリを参照する（2 章・3 章）
 
@@ -126,16 +126,18 @@ Execution failed for task ':capacitor-mock-scanner:bundleDebugAar'.
 |---|---|---|---|
 | どちらが使われたか | ビルドの出力 | `SDK = jar` | `SDK = aar` |
 | 権限の合流 | `aapt2 dump permissions app-debug.apk`、または Android Studio の「Merged Manifest」タブ | INTERNET、CAMERA | INTERNET、CAMERA、**VIBRATE** |
+
+（どちらの場合も、androidx が追加する `…DYNAMIC_RECEIVER_NOT_EXPORTED_PERMISSION` も一覧に出ます。）
 | SDK の目印 | `adb logcat -s System.out` | `packaging jar` | `packaging aar` |
 | 動作 | 実機で開始・停止 | 同じ | 同じ（プラグインの Java も JS も変わらない） |
 
-`aapt2` は `C:\Users\<ユーザー名>\AppData\Local\Android\Sdk\build-tools\36.1.0\aapt2.exe` にあります。
+`aapt2` は `C:\Users\<ユーザー名>\AppData\Local\Android\Sdk\build-tools\<版>\aapt2.exe` にあります（`<版>` は入っている build-tools の版。このリポジトリの作成時は 36.1.0）。
 
 ## 7. 実物の aar でよくある追加の作業
 
 | aar の特徴 | すること |
 |---|---|
-| 権限をたくさん宣言している | アプリで不要な権限は、アプリの AndroidManifest で `tools:node="remove"` を使って外す |
+| 権限をたくさん宣言している | アプリで不要な権限は、アプリの AndroidManifest で `<uses-permission android:name="..." tools:node="remove" />` と書いて外す（`<manifest>` に `xmlns:tools="http://schemas.android.com/tools"` を足す必要がある） |
 | `minSdk` がアプリより高い | ビルドエラーになる。アプリの `minSdkVersion`（`variables.gradle`）を上げるか、メーカーに相談する |
 | ネイティブライブラリ（`.so`）を含む | 端末の CPU の種類（arm64-v8a など）に合ったものが入っているか確かめる。エミュレータ（x86_64）では動かないことがある |
 | 難読化の設定が入っていない | アプリでリリースビルドを難読化すると、SDK のクラスが消えて落ちる。`proguard-rules.pro` に `-keep` を書く |

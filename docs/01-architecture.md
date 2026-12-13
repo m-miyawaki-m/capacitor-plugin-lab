@@ -9,9 +9,9 @@ capacitor-plugin-lab/
 ├─ sdk/          ダミー SDK（純粋な Java。ベンダーから届く jar の代役）
 ├─ sdk-aar/      同じソースを aar としてビルドする（メーカーの aar の代役）
 ├─ vendor-maven/ aar を置いたローカルの Maven リポジトリ（メーカーのリポジトリの代役）
-├─ plugin/   Capacitor プラグイン（npm パッケージ capacitor-mock-scanner）
-├─ app/      Vue3 + Vuetify4 のアプリ（Capacitor で Android に載せる）
-└─ docs/     この資料
+├─ plugin/       Capacitor プラグイン（npm パッケージ capacitor-mock-scanner）
+├─ app/          Vue3 + Vuetify4 のアプリ（Capacitor で Android に載せる）
+└─ docs/         この資料
 ```
 
 ```

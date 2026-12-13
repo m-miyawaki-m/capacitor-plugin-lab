@@ -7,8 +7,16 @@ API の一覧は [plugin/README.md](../plugin/README.md)（`definitions.ts` の�
 ## 1. 組み込み
 
 ```powershell
-# アプリのフォルダーで（このリポジトリでは app/package.json に file:../plugin と書いてある）
+# 1. プラグインをビルドする（app は plugin/dist を参照するので先に）
+cd plugin
 npm install
+npm run build
+cd ..
+
+# 2. アプリ（このリポジトリでは app/package.json に file:../plugin と書いてある）
+cd app
+npm install
+npm run build          # cap sync は app/dist（webDir）が必要
 npx cap sync android
 ```
 

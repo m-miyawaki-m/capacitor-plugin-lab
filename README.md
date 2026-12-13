@@ -9,9 +9,9 @@ capacitor-plugin-lab/
 ├─ sdk/          ダミー SDK（純粋な Java → mock-scanner-sdk.jar）
 ├─ sdk-aar/      同じ SDK を aar としてビルド（メーカー提供の aar の代役）
 ├─ vendor-maven/ aar を置いたローカルの Maven リポジトリ
-├─ plugin/   Capacitor プラグイン capacitor-mock-scanner（TS + Android/Java。jar / aar を切り替え可能）
-├─ app/      Vue3 + Vuetify4 + Pinia のアプリ（Android）
-└─ docs/     学習資料
+├─ plugin/       Capacitor プラグイン capacitor-mock-scanner（TS + Android/Java。jar / aar を切り替え可能）
+├─ app/          Vue3 + Vuetify4 + Pinia のアプリ（Android）
+└─ docs/         学習資料
 ```
 
 ```

@@ -6,6 +6,45 @@ Capacitor プラグインを作って、ネイティブの SDK とつなぎ、�
 
 ---
 
+## 第 0 部　準備（クローンした直後に 1 回だけ）
+
+git に入っていないファイル（`node_modules`、`dist`、`.env`、`local.properties`）を用意します。PowerShell で、リポジトリのフォルダーから順に実行します。
+
+```powershell
+git clone -b feat/initial-impl https://github.com/m-miyawaki-m/capacitor-plugin-lab.git
+cd capacitor-plugin-lab
+
+# 1. Android SDK の場所（ANDROID_HOME を設定していない場合）。<ユーザー名> は自分のものに置き換える
+$sdk = 'sdk.dir=C\:\\Users\\<ユーザー名>\\AppData\\Local\\Android\\Sdk'
+Set-Content plugin\android\local.properties $sdk
+Set-Content app\android\local.properties $sdk
+Set-Content sdk-aar\local.properties $sdk
+
+# 2. プラグイン（app はビルド済みのプラグインを参照するので、先にこちら）
+cd plugin
+npm install
+npm run build
+cd ..
+
+# 3. アプリ
+cd app
+copy .env.example .env          # ライセンスキー。ないと E_LICENSE_INVALID になる
+npm install
+npm run build
+npx cap sync android
+cd ..
+```
+
+確認:
+- [ ] `plugin\dist\` と `app\dist\` ができている
+- [ ] `app\.env` に `VITE_SCANNER_LICENSE_KEY=MOCK-LAB-0001` がある
+- [ ] `npx cap sync android` の出力に `capacitor-mock-scanner` が出た
+- [ ] `java -version` が 21 になっている（違う場合は `JAVA_HOME` を JDK 21 にする）
+
+詳しい説明は [05-build-and-run.md](05-build-and-run.md) にあります。
+
+---
+
 ## 第 1 部　全体像をつかむ
 
 ### 1-1. 登場するもの
@@ -34,6 +73,8 @@ Capacitor プラグインを作って、ネイティブの SDK とつなぎ、�
 ## 第 2 部　Capacitor プラグインを作る
 
 ### 2-1. 雛形を作る
+
+**このリポジトリでは実施済みです。** 新しくプラグインを作るときの手順として読んでください。試す場合は、このリポジトリの外の空のフォルダーで実行します（中で実行すると、既存の `plugin/` とぶつかります）。
 
 ```powershell
 npx @capacitor/create-plugin@0.22.0 plugin `
@@ -83,7 +124,7 @@ npx @capacitor/create-plugin@0.22.0 plugin `
 
 - 権限は `@CapacitorPlugin(permissions = @Permission(alias = "camera", strings = { Manifest.permission.CAMERA }))` で宣言し、`plugin/android/src/main/AndroidManifest.xml` にも `<uses-permission>` を書きます。
 - `checkPermissions` と `requestPermissions` は、基底クラスの標準の実装がそのまま使えます。
-- minSdk 24 では `java.time` が使えません（日付は `SimpleDateFormat`）。
+- `java.time` は API 26 以上の機能なので、minSdk 24 ではそのままでは使えません（日付は `SimpleDateFormat`）。core library desugaring を有効にすれば使えますが、アプリ側でも設定が必要です。
 
 確認:
 - [ ] `cd plugin\android` → `.\gradlew.bat build test` が `BUILD SUCCESSFUL`
@@ -107,22 +148,34 @@ npx @capacitor/create-plugin@0.22.0 plugin `
 
 ### 3-2. jar ⇔ aar を切り替えて確かめる（このリポジトリで練習）
 
+jar も aar（`vendor-maven/`）もコミット済みなので、そのまま試せます。SDK のソースを変えたときだけ、作り直しが必要です（`sdk` で `.\gradlew.bat copyJarToPlugin`、`sdk-aar` で `.\gradlew.bat publishReleasePublicationToVendorRepository`）。
+
+端末を USB でつないでから、jar → aar の順に、ビルド・権限の確認・端末へのインストールを行います。
+
 ```powershell
-cd sdk;      .\gradlew.bat test copyJarToPlugin; cd ..
-cd sdk-aar;  .\gradlew.bat publishReleasePublicationToVendorRepository; cd ..
-cd app
-npm run build
-npx cap sync android
-cd android
-.\gradlew.bat assembleDebug -PmockScannerSdk=jar
-.\gradlew.bat assembleDebug -PmockScannerSdk=aar
+cd app\android
+$aapt2 = "$env:LOCALAPPDATA\Android\Sdk\build-tools\36.1.0\aapt2.exe"   # 36.1.0 は入っている版に合わせる
+
+# ① jar
+.\gradlew.bat installDebug -PmockScannerSdk=jar
+& $aapt2 dump permissions app\build\outputs\apk\debug\app-debug.apk
+#   → 端末でアプリを開き、別のターミナルで adb logcat -s System.out を見ながら「開始」
+
+# ② aar
+.\gradlew.bat installDebug -PmockScannerSdk=aar
+& $aapt2 dump permissions app\build\outputs\apk\debug\app-debug.apk
+#   → もう一度アプリを開き直して「開始」
 ```
 
+`installDebug` は端末に入れるだけで、起動はしません。端末でアプリを開いてください。
+
 確認:
-- [ ] それぞれのビルドの出力に `SDK = jar` / `SDK = aar` と出る
-- [ ] aar のときだけ、APK の権限に `VIBRATE` が増える（`aapt2 dump permissions`、または Android Studio の Merged Manifest）
-- [ ] 実機の logcat に、jar なら `packaging jar`、aar なら `packaging aar` と出る
+- [ ] それぞれのビルドの出力に `[capacitor-mock-scanner] SDK = jar` / `SDK = aar` と出る
+- [ ] ②のときだけ、権限の一覧に `android.permission.VIBRATE` が増える（`DYNAMIC_RECEIVER_NOT_EXPORTED_PERMISSION` はどちらでも出る。androidx が追加するもの）
+- [ ] logcat の `[MockScannerSdk] initialized ...` の行に、①では `packaging jar`、②では `packaging aar` と出る
 - [ ] どちらでも、プラグインの Java と JS は 1 行も変えていない
+
+`npx cap run android` で起動する場合は `-P` を渡せないので、`app/android/gradle.properties` の最後の行（`#mockScannerSdk=aar`）の `#` を外してから実行します。
 
 ---
 
@@ -146,7 +199,7 @@ sdk（jar）または sdk-aar（aar） → plugin（npm run build） → app（n
 
 ### 4-2. 実機で確かめる項目
 
-`adb devices` で端末が `device` と出てから、`npx cap run android` で起動します。
+`adb devices` で端末が `device` と出てから、`npx cap run android` で起動します（SDK の形は `app/android/gradle.properties` の設定に従います。既定は jar）。
 
 - [ ] アプリバーに `SDK v1.0.0` と出る
 - [ ] 開始でカメラ権限のダイアログが出る → 許可すると結果が 1 秒ごとに増える
@@ -198,7 +251,7 @@ sdk（jar）または sdk-aar（aar） → plugin（npm run build） → app（n
 | `npx cap sync` を忘れない | 画面やプラグインの TS を変えたら、`npm run build` → `npx cap sync android` |
 | `app/android/build.gradle` は自分で管理する | `cap sync` で上書きされない。aar 用のリポジトリはここに書く |
 | `capacitor.settings.gradle` は手で直さない | `cap sync` のたびに作り直される（先頭に「DO NOT EDIT」とある） |
-| `vendor-maven/` は 1 バイトも変えない | チェックサムが合わなくなる。git では改行を変換しない設定にしてある（`.gitattributes`） |
+| `vendor-maven/` は手で編集しない | 中のファイルにはチェックサムが付いているので、編集すると合わなくなる。作り直すときは `sdk-aar` の publish を使う（`maven-metadata.xml` やチェックサムが更新されるので、まとめてコミットする）。git では改行を変換しない設定にしてある（`.gitattributes`） |
 | PowerShell で `npm run dev -- --host` が効かない | PowerShell が `--` を取り除くことがある。`npx vite --host 127.0.0.1` のように直接起動する |
 | aar を `libs/` に置かない | `Direct local .aar file dependencies are not supported` でビルドが止まる |
 
@@ -210,7 +263,7 @@ sdk（jar）または sdk-aar（aar） → plugin（npm run build） → app（n
 |---|---|---|
 | 必要なもの | JDK 21、Android SDK のコマンドラインツール（`sdkmanager`）を自分で入れる | Android Studio に JDK（JBR）と SDK Manager が付いてくる |
 | SDK・ビルドツールの追加 | `sdkmanager "platforms;android-36" "build-tools;36.1.0" "platform-tools"` | SDK Manager の画面で選ぶ |
-| 環境変数 | `ANDROID_HOME`、`JAVA_HOME`、PATH（platform-tools）を自分で設定する（なければ `local.properties`） | ほぼ不要（Android Studio から実行する分には） |
+| 環境変数 | `ANDROID_HOME`、`JAVA_HOME`、PATH（platform-tools）を自分で設定する（なければ `local.properties`） | Android Studio のボタンで実行する分には不要。ターミナルから `gradlew.bat` や `npx cap run` を使うなら、VSCode だけの場合と同じく `JAVA_HOME` や `adb` の PATH が必要 |
 | ビルド | `.\gradlew.bat assembleDebug` | 同じコマンド、またはボタン |
 | 実機での実行 | `adb devices` → `npx cap run android` | 実行ボタン（端末を選ぶ） |
 | エミュレータ | `avdmanager` と `emulator` のコマンドで作る・起動する | Device Manager の画面で作る・起動する |

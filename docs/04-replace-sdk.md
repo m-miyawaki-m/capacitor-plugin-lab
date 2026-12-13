@@ -20,7 +20,7 @@
 
 1. **SDK を置く**
    - jar の場合: `plugin/android/libs/` に置き、`build.gradle` を `implementation files('libs/<vendor>.jar')` にする。
-   - aar の場合: `libs/` に置いて `files()` で参照すると、プラグインのビルドもアプリのビルドも **必ず失敗します**（`Direct local .aar file dependencies are not supported`）。メーカーの Maven リポジトリ、またはローカルの Maven リポジトリの形にして参照します。このリポジトリでは実際に jar と aar を切り替えられるようにしてあります。手順と落とし穴は [07-jar-and-aar.md](07-jar-and-aar.md) を見てください。
+   - aar の場合: `libs/` に置いて `files()` で参照すると、プラグインのビルド、および `app/android` で `.\gradlew.bat assembleDebug` を実行したときのビルドが失敗します（`Direct local .aar file dependencies are not supported`。このリポジトリで実際に確認済み）。メーカーの Maven リポジトリ、またはローカルの Maven リポジトリの形にして参照します。このリポジトリでは実際に jar と aar を切り替えられるようにしてあります。手順と落とし穴は [07-jar-and-aar.md](07-jar-and-aar.md) を見てください。
 2. **権限を確認する**: SDK のドキュメントにある権限を `AndroidManifest.xml` と `@CapacitorPlugin(permissions = ...)` に追加する。
 3. **ScannerSdkAdapter を書き換える**: `initialize` / `start` / `stop` / `isScanning` / `getVersion` の中身を、実物の SDK の呼び出しに置き換える。SDK のコールバックを受けて、`ScannerEvents` の 3 つのメソッドを呼ぶ。
 4. **ScanResultMapper を書き換える**: SDK の形式名を `qr` / `ean13` / `code128` などの JS 用の名前へ変換する。新しい形式が増えた場合は、`definitions.ts` の `ScanFormat` にも追加する（契約の変更になるので、意識して行う）。

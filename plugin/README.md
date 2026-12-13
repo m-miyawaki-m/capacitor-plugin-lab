@@ -9,8 +9,13 @@
 ## 組み込み方（このリポジトリの app の場合）
 
 ```bash
-# app/package.json に "capacitor-mock-scanner": "file:../plugin" を書いてから
+# 1. このプラグインを先にビルドする（plugin/ で）
 npm install
+npm run build
+
+# 2. app/package.json に "capacitor-mock-scanner": "file:../plugin" を書いてから（app/ で）
+npm install
+npm run build
 npx cap sync android      # Android プロジェクトにプラグインを登録する（MainActivity への登録は不要）
 ```
 
