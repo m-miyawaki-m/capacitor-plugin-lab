@@ -8,3 +8,4 @@ local.properties
 .env
 app/android/app/src/main/assets/public/
 .superpowers/
+bin/

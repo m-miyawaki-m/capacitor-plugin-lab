@@ -84,3 +84,18 @@ await Plugin.clearWatch({ id })
 2. 読み取りを始めた場所に関係なく、画面側は「届いたら表示する」だけで済む。ネイティブ側で onPause によって止めたときも、同じ `scanStateChange` で画面に伝わる。
 3. スキャナーは同時に一つしか動かないので、3 の「呼び出しごとに結び付ける」利点が要らない。
 4. `definitions.ts` で `addListener` の型を宣言できるため、4 と違って型がある。
+
+## ハマりどころ：Web 実装が複数できてしまう
+
+`registerPlugin` に `web: () => import('./web').then(m => new m.MockScannerWeb())` のような遅延読み込みを渡すとき、Capacitor は読み込み中の Promise を覚えていません。そのため、**Web 実装の読み込みが終わる前に複数の呼び出しが同時に来ると、呼び出しのたびにインスタンスが作られます。** その結果、リスナー、開始、停止が別々のインスタンスに届き、「開始はできるのに停止が効かない」「イベントが届かない」といった症状になります（画面の起動時に、`await` せずにリスナーを 3 つ登録していると起きます）。
+
+このリポジトリでは、`plugin/src/index.ts` で読み込み中の Promise を覚えておき、何度呼ばれても同じインスタンスを返すようにしています。
+
+```ts
+let webInstance: Promise<import('./web').MockScannerWeb> | undefined;
+const MockScanner = registerPlugin<MockScannerPlugin>('MockScanner', {
+  web: () => (webInstance ??= import('./web').then((m) => new m.MockScannerWeb())),
+});
+```
+
+ネイティブ（Android）で動くときは Web 実装を使わないので、この問題は起きません。ブラウザでの確認でだけ表に出る不具合です。テストでは `plugin/src/index.test.ts` と `app/tests/webPluginIntegration.test.ts` が、この状況を再現しています。

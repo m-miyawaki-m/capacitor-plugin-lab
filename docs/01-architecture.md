@@ -62,8 +62,8 @@ capacitor-plugin-lab/
 2. **テストしやすくする。** Capacitor に依存しない層は、Android 端末なしで普通の JUnit や Vitest で確かめられます。
    - sdk: JUnit 5（17 件）
    - plugin の Java: JUnit 4（11 件。マッパーとアダプター）
-   - plugin の Web 実装: Vitest（10 件）
-   - app: Vitest（45 件。store は偽のポート、アダプターは偽のプラグインを使う）
+   - plugin の Web 実装: Vitest（11 件）
+   - app: Vitest（46 件。store は偽のポート、アダプターは偽のプラグインを使う。1 件は本物の Web 実装までつなぐ結合テスト）
 3. **ブラウザだけで画面を作れる。** `web.ts` があるので、`npm run dev` で端末なしに画面を作り込めます。
 
 ## 「動いても失敗」とみなすこと
