@@ -1,0 +1,54 @@
+// ダミー SDK を「メーカー提供の aar」として作り、ローカルの Maven リポジトリ（../vendor-maven）に公開する。
+//   .\gradlew.bat assembleRelease          → build/outputs/aar/mock-scanner-sdk-aar-release.aar
+//   .\gradlew.bat publishReleasePublicationToVendorRepository → ../vendor-maven に aar と POM を置く
+plugins {
+    id 'com.android.library' version '8.13.0'
+    id 'maven-publish'
+}
+
+android {
+    namespace = 'com.example.mockscanner.sdk'
+    compileSdk = 36
+
+    defaultConfig {
+        minSdk = 24
+        // aar を使うアプリに渡す難読化の設定（メーカーの aar にはよく入っている）
+        consumerProguardFiles 'consumer-rules.pro'
+    }
+
+    compileOptions {
+        sourceCompatibility JavaVersion.VERSION_17
+        targetCompatibility JavaVersion.VERSION_17
+    }
+
+    sourceSets {
+        main {
+            // Java のソースは jar 版と共通。目印（packaging=aar）のリソースだけ aar 版のものを使う。
+            java.srcDirs = ['../sdk/src/main/java']
+            resources.srcDirs = ['src/main/resources']
+        }
+    }
+
+    publishing {
+        singleVariant('release')
+    }
+}
+
+afterEvaluate {
+    publishing {
+        publications {
+            release(MavenPublication) {
+                from components.release
+                groupId = 'com.example.mockscanner'
+                artifactId = 'mock-scanner-sdk'
+                version = '1.0.0'
+            }
+        }
+        repositories {
+            maven {
+                name = 'vendor'
+                url = layout.projectDirectory.dir('../vendor-maven')
+            }
+        }
+    }
+}

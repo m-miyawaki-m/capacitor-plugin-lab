@@ -1,0 +1,11 @@
+node_modules/
+dist/
+build/
+.gradle/
+local.properties
+.idea/
+*.iml
+.env
+app/android/app/src/main/assets/public/
+.superpowers/
+bin/
