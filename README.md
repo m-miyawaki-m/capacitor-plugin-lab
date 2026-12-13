@@ -30,6 +30,7 @@ capacitor-plugin-lab/
 8. **[人が順に確かめるためのガイド（懸念点・ビルドの注意・VSCode と Android Studio の比較）](docs/08-step-by-step-guide.md)** ← まずはここから
 9. [USB の実機アプリと PC の Prism モックをつなぐ（方針と設定・設計段階）](docs/09-prism-mock-connection.md)
 10. [本番のアプリを作るときの工程別 TODO](docs/10-implementation-todo.md)
+11. [Android アプリのロガーの考え方（Timber・標準 API・Vue 側の比較・調査段階）](docs/11-logging-approach.md)
 
 設計書と実装計画: [docs/superpowers/](docs/superpowers/)
 
