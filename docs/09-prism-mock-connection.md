@@ -140,6 +140,84 @@ plugins: {
 
 `usesCleartextTraffic="true"`（すべての http を許可）は使いません。許可は localhost だけにします。
 
+### 3-6. Vite の設定
+
+Vite に関係する設定は、次の 4 つです。
+
+#### (1) 環境変数の型：`app/src/env.d.ts`
+
+すでにあるライセンスキーの型の横に足します。
+
+```ts
+interface ImportMetaEnv {
+  readonly VITE_SCANNER_LICENSE_KEY?: string
+  /** API の URL。開発中は Prism（http://localhost:4010）、本番は https の URL。 */
+  readonly VITE_API_BASE_URL: string
+}
+```
+
+#### (2) 環境ファイルの読み込まれ方
+
+| コマンド | モード | 読まれるファイル（後ろほど優先） |
+|---|---|---|
+| `npm run dev`（`vite`） | development | `.env` → `.env.local` → `.env.development` → `.env.development.local` |
+| `npm run build`（`vite build`） | production | `.env` → `.env.local` → `.env.production` → `.env.production.local` |
+| `vite build --mode development` | development | development のファイル |
+
+- `VITE_` で始まる変数だけが画面のコードに入ります。**ビルドしたときに値が JS に埋め込まれる** ので、秘密の値は置けません。
+- `.env.development` と `.env.production` には URL しか書かないので git に入れてよい。手元だけで変えたい値は `.env.development.local` に書きます（`*.local` を `.gitignore` に入れる）。
+- 実機用の debug ビルドで Prism を使うためのスクリプトを `app/package.json` に足します。
+
+```json
+"build:dev": "vue-tsc -b && vite build --mode development"
+```
+
+  実機で Prism につなぐ手順は、`npm run build:dev` → `npx cap sync android` → `npx cap run android` です。
+
+#### (3) `app/vite.config.ts` の `server`
+
+```ts
+export default defineConfig({
+  // …今の plugins と resolve はそのまま
+  server: {
+    host: '127.0.0.1',   // localhost だと IPv6（::1）だけで待ち受けることがある。adb reverse やブラウザから確実に届くように固定
+    port: 5173,
+    strictPort: true,    // 5173 が使用中なら、別のポートに逃げずにエラーにする（転送の設定とずれないように）
+  },
+})
+```
+
+これで、以前の `npx vite --host 127.0.0.1` を毎回付ける必要がなくなります。
+
+**proxy は使いません。** ブラウザからは Prism を直接呼べるためです（Prism が既定で CORS ヘッダーを返す）。proxy を使うと、ブラウザでは `/api`、実機では `http://localhost:4010` と URL が 2 通りになり、混乱のもとになります。
+
+#### (4) 実機でのライブリロード（必要になったら）
+
+画面を変えるたびに APK を作り直さずに、実機の WebView から PC の Vite を直接表示する方法です。
+
+```powershell
+# ターミナル 1
+npm run dev                                 # 127.0.0.1:5173（上の server 設定）
+# ターミナル 2
+npx prism mock ..\api\openapi.yaml -h 127.0.0.1 -p 4010
+# ターミナル 3
+adb reverse tcp:5173 tcp:5173
+adb reverse tcp:4010 tcp:4010
+npx cap run android -l --host localhost --port 5173
+```
+
+| 確認済みのこと（Capacitor CLI のコードで確認） | 内容 |
+|---|---|
+| `-l` がすること | アプリの中の設定ファイル（`android/app/src/main/assets/capacitor.config.json`）に `server.url = http://localhost:5173` を書き、終わると元に戻す |
+| `-l` がしないこと | `cleartext`（http の許可）は付けない |
+| `--forwardPorts` | 1 組しか指定できない。5173 と 4010 の 2 つが必要なので `adb reverse` を手で実行する |
+
+ライブリロード中の注意:
+
+- 画面は `http://localhost:5173` から読み込まれるので、**WebView のオリジンが `https://localhost` から変わります**。localStorage などの保存データは、普段のビルドとは別になります。
+- http の画面を読み込むため、3-5 の debug 用の http 許可が必要です（localhost を許可しているので、5173 にも効く見込み。**要実機確認**）。
+- 終わったあと、普段のビルドに戻すには `npx cap sync android` をし直すと確実です。
+
 ## 4. 確認のチェックリスト
 
 ### 4-1. 準備
@@ -170,6 +248,15 @@ plugins: {
 | 12 | release ビルドの `VITE_API_BASE_URL` が https の本番 URL になっている | 未 |
 | 13 | release ビルドで http の URL を呼ぶと失敗する（平文が禁止されたままである） | 未・要実機確認 |
 
+### 4-4. Vite
+
+| # | 確認すること | 確認状況 |
+|---|---|---|
+| 14 | `npm run dev` が `http://127.0.0.1:5173/` で起動し、ポートが使用中ならエラーで止まる | 未 |
+| 15 | 画面で `import.meta.env.VITE_API_BASE_URL` が、dev では Prism の URL、`npm run build` では本番の URL になる（ビルド結果の JS を検索して確かめる） | 未 |
+| 16 | `npm run build:dev` で作った APK が Prism に届く | 未・要実機確認 |
+| 17 | ライブリロード（`-l`）で、画面の変更が実機にすぐ反映され、API も Prism に届く | 未・要実機確認 |
+
 ## 5. 実機で確かめるまで分からないこと（要検証）
 
 | 項目 | 分からない理由 | うまくいかなかったときの代わり |
@@ -178,6 +265,7 @@ plugins: {
 | CapacitorHttp を使わない場合、WebView の `fetch` が `http://localhost` を許すか | Chromium は localhost を「安全な相手」として例外扱いすることがあるが、WebView の版や設定で違う | `android.allowMixedContent: true`（debug のときだけ） |
 | CapacitorHttp で困ること（ファイルのアップロード、ストリーミング、Cookie） | ネイティブで送るため、ブラウザの `fetch` と細かい振る舞いが違う | その API だけ、プラグインを通さない形で呼ぶ |
 | Prism を WSL で動かした場合 | WSL2 の localhost 転送に頼るため | Windows 側で動かす（方針どおり） |
+| ライブリロードの http の画面が、debug の network security config で表示できるか | WebView が画面を読み込むときに、この設定がどう効くかを実機で確かめていない | `capacitor.config.ts` の `server.cleartext: true` を一時的に付ける |
 
 ## 6. 使わない案と理由
 
