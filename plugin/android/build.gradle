@@ -50,7 +50,8 @@ repositories {
 
 
 dependencies {
-    implementation fileTree(dir: 'libs', include: ['*.jar'])
+    // ベンダーから渡される SDK（ここではダミー）。sdk/ の copyJarToPlugin で置かれる。
+    implementation files('libs/mock-scanner-sdk.jar')
     implementation project(':capacitor-android')
     implementation "androidx.appcompat:appcompat:$androidxAppCompatVersion"
     testImplementation "junit:junit:$junitVersion"
