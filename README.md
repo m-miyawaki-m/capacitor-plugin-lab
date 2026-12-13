@@ -1,0 +1,42 @@
+# capacitor-plugin-lab
+
+ネイティブ SDK（Java）を **自作の Capacitor 8 プラグイン** で包み、**Vue 3 + Vuetify 4** の画面に、読み取り結果をイベントとして流し続けて表示する学習用リポジトリです。
+
+実際のカメラ SDK の代わりに、一定間隔で乱数のバーコード値を出すダミー SDK を使います。実物の SDK が届いたときに、差し替える場所がはっきりしていることをゴールにしています。
+
+```
+capacitor-plugin-lab/
+├─ sdk/      ダミー SDK（純粋な Java → mock-scanner-sdk.jar）
+├─ plugin/   Capacitor プラグイン capacitor-mock-scanner（TS + Android/Java）
+├─ app/      Vue3 + Vuetify4 + Pinia のアプリ（Android）
+└─ docs/     学習資料
+```
+
+```
+画面 → Pinia store → ScannerPort → Capacitor アダプター ═ Bridge ═ MockScannerPlugin → ScannerSdkAdapter → MockScannerSdk
+```
+
+## ドキュメント
+
+1. [アーキテクチャと層構造](docs/01-architecture.md)
+2. [データの流れ（シーケンス図）](docs/02-data-flow.md)
+3. [Capacitor でネイティブから JS へ値を届ける方法の比較](docs/03-capacitor-events.md)
+4. [実物の SDK に差し替える手順](docs/04-replace-sdk.md)
+5. [ビルドと実行（Windows・USB 実機）](docs/05-build-and-run.md)
+
+設計書と実装計画: [docs/superpowers/](docs/superpowers/)
+
+## 最短の起動手順（Windows / PowerShell）
+
+```powershell
+cd sdk;    .\gradlew.bat copyJarToPlugin; cd ..
+cd plugin; npm install; npm run build; cd ..
+cd app;    copy .env.example .env; npm install
+npm run dev                      # ブラウザで確認
+npm run build; npx cap sync android
+npx cap run android              # USB 接続した実機で確認
+```
+
+## 版
+
+Capacitor 8.7.1 / compileSdk・targetSdk 36 / minSdk 24 / JDK 21 / Node 22 / Vue 3.5 / Vuetify 4.3 / Pinia 4.1

@@ -1,0 +1,87 @@
+# 01. アーキテクチャと層構造
+
+このリポジトリは「ネイティブ SDK（Java）を Capacitor プラグインで包み、Vue の画面から使う」ための構成を、3 つのフォルダに分けて示しています。
+
+## 全体図
+
+```
+capacitor-plugin-lab/
+├─ sdk/      ダミー SDK（純粋な Java。ベンダーから届く jar の代役）
+├─ plugin/   Capacitor プラグイン（npm パッケージ capacitor-mock-scanner）
+├─ app/      Vue3 + Vuetify4 のアプリ（Capacitor で Android に載せる）
+└─ docs/     この資料
+```
+
+```
+┌──────────────────────── app（TypeScript / Vue）────────────────────────┐
+│ [pages/ScannerPage.vue] ─ props/emit ─ [components/*.vue]  … 見た目     │
+│        │ useScannerStore()                                             │
+│ [stores/scanner.ts]（Pinia）                                 … 状態      │
+│        │ ScannerPort（domain/scanner.ts のインターフェース）            │
+│ [infrastructure/capacitorScannerAdapter.ts]                  … 変換      │
+└────────┼───────────────────────────────────────────────────────────────┘
+         │ import { MockScanner } from 'capacitor-mock-scanner'
+┌────────┼──────────────── plugin ───────────────────────────────────────┐
+│ JS:  [definitions.ts]（契約） [index.ts]（registerPlugin） [web.ts]    │
+│ ════════════════ Capacitor Bridge（JS ⇄ ネイティブの境界）════════════ │
+│ Java: [MockScannerPlugin] … Capacitor との境界（PluginCall / notifyListeners）│
+│        │ ScannerEvents（コールバックの口）                             │
+│       [ScannerSdkAdapter] + [ScanResultMapper] … SDK の型 ⇄ プラグインの型 │
+└────────┼───────────────────────────────────────────────────────────────┘
+         │ implementation files('libs/mock-scanner-sdk.jar')
+┌────────┼──────────────── sdk ──────────────────────────────────────────┐
+│ [MockScannerSdk] → ScanListener で結果を流し続ける                      │
+└────────────────────────────────────────────────────────────────────────┘
+```
+
+依存の向きは常に **上から下の一方向** です。下の層は上の層を知りません。
+
+- sdk は Capacitor も Android も知らない
+- plugin の Java 側で Capacitor を知っているのは `MockScannerPlugin` だけ
+- app の中でプラグインを import しているのは `capacitorScannerAdapter.ts` だけ
+
+## 各層の責務
+
+| 層 | ファイル | 責務 | 知らないこと |
+|---|---|---|---|
+| SDK | `sdk/.../MockScannerSdk.java` ほか | 読み取り結果を作って `ScanListener` に流す | Capacitor、Android、JS |
+| プラグイン（境界） | `plugin/android/.../MockScannerPlugin.java` | JS からの呼び出しを受ける。権限の最終確認。イベントを JS に送る。onPause で停止 | SDK の型の細部 |
+| プラグイン（アダプター） | `ScannerSdkAdapter.java` | SDK の呼び方と、コールバックの受け方を知っている | Capacitor |
+| プラグイン（変換） | `ScanResultMapper.java` | `BarcodeFormat.QR_CODE` → `"qr"` のような変換 | Capacitor、Android |
+| プラグイン（契約） | `plugin/src/definitions.ts` | JS から見た API の形（メソッド、イベント名、型、エラーコード） | 実装 |
+| プラグイン（Web） | `plugin/src/web.ts` | ブラウザ用のダミー実装 | ネイティブ |
+| アプリ（ドメイン） | `app/src/domain/scanner.ts` | アプリ内の型と `ScannerPort` | Capacitor、プラグイン |
+| アプリ（アダプター） | `app/src/infrastructure/capacitorScannerAdapter.ts` | `ScannerPort` をプラグインで実装する。文字列の時刻を `Date` に直す | 画面 |
+| アプリ（組み立て） | `app/src/composition.ts` | どのポートの実装を使うかを決める | — |
+| アプリ（状態） | `app/src/stores/scanner.ts` | 状態、入力チェック、結果の上限（100 件） | プラグイン |
+| アプリ（画面） | `pages/`、`components/` | 表示と操作 | ポートの実装 |
+
+## なぜ分けるのか
+
+1. **SDK の差し替えを局所化する。** 実物の SDK が届いたとき、書き換えるのは `ScannerSdkAdapter` と `ScanResultMapper`（と jar）だけになります。JS の API と app は変わりません（[04-replace-sdk.md](04-replace-sdk.md)）。
+2. **テストしやすくする。** Capacitor に依存しない層は、Android 端末なしで普通の JUnit や Vitest で確かめられます。
+   - sdk: JUnit 5（16 件）
+   - plugin の Java: JUnit 4（11 件。マッパーとアダプター）
+   - plugin の Web 実装: Vitest（10 件）
+   - app: Vitest（42 件。store は偽のポート、アダプターは偽のプラグインを使う）
+3. **ブラウザだけで画面を作れる。** `web.ts` があるので、`npm run dev` で端末なしに画面を作り込めます。
+
+## 「動いても失敗」とみなすこと
+
+- 画面のコンポーネントがプラグインを直接呼んでいる。この状態だと SDK の差し替えが画面にまで波及します。
+- SDK 固有の型や名前（`QR_CODE`、Java のクラス名）が JS 側にそのまま出ている。
+
+確認方法の例: `git grep capacitor-mock-scanner app/src` の結果が `capacitorScannerAdapter.ts` だけであること。
+
+## エラーの扱い
+
+| 種類 | 例 | 届き方 | 読み取り |
+|---|---|---|---|
+| 呼び出しの失敗 | `E_LICENSE_INVALID` `E_NOT_INITIALIZED` `E_ALREADY_SCANNING` `E_INVALID_ARGUMENT` `PERMISSION_DENIED` | Promise の reject（`{ code, message }`） | 始まらない |
+| 読み取り中の一時的なエラー | `E_SENSOR_TIMEOUT` | `scanError` イベント | **止まらない** |
+
+読み取りが止まるのは、停止操作、アプリが裏に回ったとき（onPause）、権限がないときだけです。
+
+## iOS の場合（参考）
+
+今回は Android だけです。iOS に対応する場合は `plugin/ios/Sources/.../MockScannerPlugin.swift` に `CAPPlugin` を継承したクラスを書き、`notifyListeners` で同じイベント名を送ります。JS 側（definitions.ts）と app はそのまま使えます。
