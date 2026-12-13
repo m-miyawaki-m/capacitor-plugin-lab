@@ -11,7 +11,7 @@
 | Android SDK | platform 36、build-tools 36.x、platform-tools | Android Studio の SDK Manager |
 | 実機 | Android 13（API 33）以上、USB 接続 | `adb devices` |
 
-`ANDROID_HOME` を設定していない場合は、Android の各プロジェクト（`plugin/android`、`app/android`）に `local.properties` を作ります（git には入れません）。
+`ANDROID_HOME` を設定していない場合は、Android の各プロジェクト（`plugin/android`、`app/android`、aar を作るなら `sdk-aar`）に `local.properties` を作ります（git には入れません）。
 
 ```properties
 sdk.dir=C\:\\Users\\<ユーザー名>\\AppData\\Local\\Android\\Sdk
@@ -25,6 +25,11 @@ sdk.dir=C\:\\Users\\<ユーザー名>\\AppData\\Local\\Android\\Sdk
 # 1. SDK（ダミー）をビルドし、jar を plugin/android/libs に置く
 cd sdk
 .\gradlew.bat test copyJarToPlugin
+cd ..
+
+# 1'. aar も試す場合: aar をビルドして vendor-maven に公開する（vendor-maven はコミット済みなので、SDK を変えたときだけ）
+cd sdk-aar
+.\gradlew.bat publishReleasePublicationToVendorRepository
 cd ..
 
 # 2. プラグインをビルド
@@ -95,7 +100,8 @@ npm run dev
 
 | 変えた場所 | やること |
 |---|---|
-| `sdk/` | `sdk` で `.\gradlew.bat copyJarToPlugin` → `app` で `npx cap sync android` → 再実行 |
+| `sdk/`（jar を使うとき） | `sdk` で `.\gradlew.bat copyJarToPlugin` → `app` で `npx cap sync android` → 再実行 |
+| `sdk/`（aar を使うとき） | `sdk-aar` で `.\gradlew.bat publishReleasePublicationToVendorRepository` → 再実行 |
 | `plugin/android/`（Java） | `app` で再実行（Gradle がプラグインのモジュールを一緒にビルドする） |
 | `plugin/src/`（TS） | `plugin` で `npm run build` → `app` で `npm run build` と `npx cap sync android` |
 | `app/src/` | `npm run build` → `npx cap sync android`（`npx cap run android` は sync も行う） |

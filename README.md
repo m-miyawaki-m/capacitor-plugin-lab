@@ -6,8 +6,10 @@
 
 ```
 capacitor-plugin-lab/
-├─ sdk/      ダミー SDK（純粋な Java → mock-scanner-sdk.jar）
-├─ plugin/   Capacitor プラグイン capacitor-mock-scanner（TS + Android/Java）
+├─ sdk/          ダミー SDK（純粋な Java → mock-scanner-sdk.jar）
+├─ sdk-aar/      同じ SDK を aar としてビルド（メーカー提供の aar の代役）
+├─ vendor-maven/ aar を置いたローカルの Maven リポジトリ
+├─ plugin/   Capacitor プラグイン capacitor-mock-scanner（TS + Android/Java。jar / aar を切り替え可能）
 ├─ app/      Vue3 + Vuetify4 + Pinia のアプリ（Android）
 └─ docs/     学習資料
 ```
@@ -23,6 +25,9 @@ capacitor-plugin-lab/
 3. [Capacitor でネイティブから JS へ値を届ける方法の比較](docs/03-capacitor-events.md)
 4. [実物の SDK に差し替える手順](docs/04-replace-sdk.md)
 5. [ビルドと実行（Windows・USB 実機）](docs/05-build-and-run.md)
+6. [プラグインの呼び出し方（最小の例）](docs/06-usage.md)
+7. [自作の jar とメーカーの aar の違い（実際に切り替える）](docs/07-jar-and-aar.md)
+8. **[人が順に確かめるためのガイド（懸念点・ビルドの注意・VSCode と Android Studio の比較）](docs/08-step-by-step-guide.md)** ← まずはここから
 
 設計書と実装計画: [docs/superpowers/](docs/superpowers/)
 

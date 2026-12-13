@@ -5,8 +5,9 @@
 | 場所 | 変えるか | 内容 |
 |---|---|---|
 | `sdk/` | 不要になる | ダミーなので削除するか、残して比較用にする |
-| `plugin/android/libs/` | **変える** | ベンダーの jar を置く（aar の場合は下記） |
+| `plugin/android/libs/` | **変える** | ベンダーの jar を置く（aar はここに置かない。[07](07-jar-and-aar.md)） |
 | `plugin/android/build.gradle` | **変える** | 依存の書き方（ファイル名、Maven リポジトリ） |
+| `app/android/build.gradle` | aar を Maven で使うときだけ変える | `allprojects.repositories` にメーカーの Maven リポジトリを追加する |
 | `plugin/android/src/main/AndroidManifest.xml` | 確認する | SDK が求める権限を追加する |
 | `ScannerSdkAdapter.java` | **変える** | SDK の初期化、開始、停止、コールバックの受け方 |
 | `ScanResultMapper.java` | **変える** | SDK の結果の型を `ScanResultDto` に変換する |
@@ -19,7 +20,7 @@
 
 1. **SDK を置く**
    - jar の場合: `plugin/android/libs/` に置き、`build.gradle` を `implementation files('libs/<vendor>.jar')` にする。
-   - aar の場合: ライブラリモジュールから aar を直接参照すると、アプリのビルドで失敗することがあります。ベンダーが Maven リポジトリを用意していればそれを使い（`repositories { maven { url '...' } }` と `implementation 'com.vendor:scanner:x.y.z'`）、なければ社内の Maven リポジトリやローカルの Maven に置いて参照する方法が確実です。
+   - aar の場合: `libs/` に置いて `files()` で参照すると、プラグインのビルドもアプリのビルドも **必ず失敗します**（`Direct local .aar file dependencies are not supported`）。メーカーの Maven リポジトリ、またはローカルの Maven リポジトリの形にして参照します。このリポジトリでは実際に jar と aar を切り替えられるようにしてあります。手順と落とし穴は [07-jar-and-aar.md](07-jar-and-aar.md) を見てください。
 2. **権限を確認する**: SDK のドキュメントにある権限を `AndroidManifest.xml` と `@CapacitorPlugin(permissions = ...)` に追加する。
 3. **ScannerSdkAdapter を書き換える**: `initialize` / `start` / `stop` / `isScanning` / `getVersion` の中身を、実物の SDK の呼び出しに置き換える。SDK のコールバックを受けて、`ScannerEvents` の 3 つのメソッドを呼ぶ。
 4. **ScanResultMapper を書き換える**: SDK の形式名を `qr` / `ean13` / `code128` などの JS 用の名前へ変換する。新しい形式が増えた場合は、`definitions.ts` の `ScanFormat` にも追加する（契約の変更になるので、意識して行う）。

@@ -6,7 +6,9 @@
 
 ```
 capacitor-plugin-lab/
-├─ sdk/      ダミー SDK（純粋な Java。ベンダーから届く jar の代役）
+├─ sdk/          ダミー SDK（純粋な Java。ベンダーから届く jar の代役）
+├─ sdk-aar/      同じソースを aar としてビルドする（メーカーの aar の代役）
+├─ vendor-maven/ aar を置いたローカルの Maven リポジトリ（メーカーのリポジトリの代役）
 ├─ plugin/   Capacitor プラグイン（npm パッケージ capacitor-mock-scanner）
 ├─ app/      Vue3 + Vuetify4 のアプリ（Capacitor で Android に載せる）
 └─ docs/     この資料
@@ -28,7 +30,7 @@ capacitor-plugin-lab/
 │        │ ScannerEvents（コールバックの口）                             │
 │       [ScannerSdkAdapter] + [ScanResultMapper] … SDK の型 ⇄ プラグインの型 │
 └────────┼───────────────────────────────────────────────────────────────┘
-         │ implementation files('libs/mock-scanner-sdk.jar')
+         │ implementation files('libs/mock-scanner-sdk.jar')  または  'com.example.mockscanner:mock-scanner-sdk:1.0.0'（aar）
 ┌────────┼──────────────── sdk ──────────────────────────────────────────┐
 │ [MockScannerSdk] → ScanListener で結果を流し続ける                      │
 └────────────────────────────────────────────────────────────────────────┘
@@ -60,7 +62,7 @@ capacitor-plugin-lab/
 
 1. **SDK の差し替えを局所化する。** 実物の SDK が届いたとき、書き換えるのは `ScannerSdkAdapter` と `ScanResultMapper`（と jar）だけになります。JS の API と app は変わりません（[04-replace-sdk.md](04-replace-sdk.md)）。
 2. **テストしやすくする。** Capacitor に依存しない層は、Android 端末なしで普通の JUnit や Vitest で確かめられます。
-   - sdk: JUnit 5（17 件）
+   - sdk: JUnit 5（18 件）
    - plugin の Java: JUnit 4（11 件。マッパーとアダプター）
    - plugin の Web 実装: Vitest（11 件）
    - app: Vitest（46 件。store は偽のポート、アダプターは偽のプラグインを使う。1 件は本物の Web 実装までつなぐ結合テスト）
