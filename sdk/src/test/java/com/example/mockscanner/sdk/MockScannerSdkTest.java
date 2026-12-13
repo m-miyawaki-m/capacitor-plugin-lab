@@ -162,6 +162,53 @@ class MockScannerSdkTest {
     }
 
     @Test
+    void 結果を通知している最中にstopScanされてもSTOPPEDは最後に届く() throws Exception {
+        initializedSdk(new Random(7));
+        List<String> events = new CopyOnWriteArrayList<>();
+        CountDownLatch stopped = new CountDownLatch(1);
+        sdk.startScan(new ScanConfig(100, 0.0), new ScanListener() {
+            private boolean first = true;
+
+            @Override
+            public void onScanned(ScanResult r) {
+                if (first) {
+                    first = false;
+                    // 結果の通知中に、別のスレッド（onPause など）から停止される状況を作る。
+                    new Thread(() -> {
+                        sdk.stopScan();
+                        stopped.countDown();
+                    }).start();
+                    long until = System.currentTimeMillis() + 300;
+                    while (System.currentTimeMillis() < until) {
+                        Thread.onSpinWait();
+                    }
+                }
+                events.add("result");
+            }
+
+            @Override
+            public void onError(ScanError e) {
+                events.add("error");
+            }
+
+            @Override
+            public void onStateChanged(ScannerState s) {
+                events.add(s.name());
+            }
+        });
+
+        assertTrue(stopped.await(3, TimeUnit.SECONDS));
+        Thread.sleep(300);
+        // 守りたいのは「STOPPED が最後で、その後に何も届かない」こと。
+        // 通知中にたまった分の結果（固定間隔の追いつき）が STOPPED の前に何件か届くのはよい。
+        assertEquals("SCANNING", events.get(0));
+        assertEquals("STOPPED", events.get(events.size() - 1));
+        assertEquals(1, events.stream().filter("STOPPED"::equals).count());
+        assertTrue(events.subList(1, events.size() - 1).stream().allMatch("result"::equals));
+        assertTrue(events.size() >= 3);
+    }
+
+    @Test
     void 読み取っていないときのstopScanは何もしない() throws Exception {
         initializedSdk(new Random(7));
         RecordingListener listener = new RecordingListener(0, 0);

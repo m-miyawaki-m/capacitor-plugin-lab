@@ -60,10 +60,10 @@ capacitor-plugin-lab/
 
 1. **SDK の差し替えを局所化する。** 実物の SDK が届いたとき、書き換えるのは `ScannerSdkAdapter` と `ScanResultMapper`（と jar）だけになります。JS の API と app は変わりません（[04-replace-sdk.md](04-replace-sdk.md)）。
 2. **テストしやすくする。** Capacitor に依存しない層は、Android 端末なしで普通の JUnit や Vitest で確かめられます。
-   - sdk: JUnit 5（16 件）
+   - sdk: JUnit 5（17 件）
    - plugin の Java: JUnit 4（11 件。マッパーとアダプター）
    - plugin の Web 実装: Vitest（10 件）
-   - app: Vitest（42 件。store は偽のポート、アダプターは偽のプラグインを使う）
+   - app: Vitest（45 件。store は偽のポート、アダプターは偽のプラグインを使う）
 3. **ブラウザだけで画面を作れる。** `web.ts` があるので、`npm run dev` で端末なしに画面を作り込めます。
 
 ## 「動いても失敗」とみなすこと

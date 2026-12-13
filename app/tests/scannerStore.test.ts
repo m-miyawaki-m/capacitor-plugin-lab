@@ -95,6 +95,36 @@ describe('scanner store', () => {
     expect(store.lastError).toBeNull()
   })
 
+  it('start を待たずに 2 回呼んでも（開始ボタンの連打）port.start は 1 回だけで、エラーも出ない', async () => {
+    const store = useStore()
+    await store.init(KEY)
+    const first = store.start()
+    expect(store.canStart).toBe(false)
+    const second = store.start()
+    await Promise.all([first, second])
+    expect(port.ensurePermissionCalls).toBe(1)
+    expect(port.startCalls).toHaveLength(1)
+    expect(store.lastError).toBeNull()
+  })
+
+  it('start が E_ALREADY_SCANNING で reject したら、エラーにせず scanning とみなす（再読み込み後など）', async () => {
+    port.startError = { code: 'E_ALREADY_SCANNING', message: 'すでに読み取り中です' }
+    const store = useStore()
+    await store.init(KEY)
+    await store.start()
+    expect(store.lastError).toBeNull()
+    expect(store.state).toBe('scanning')
+    expect(store.canStart).toBe(false)
+  })
+
+  it('start が失敗した後は、もう一度 start できる', async () => {
+    port.startError = { code: 'E_NOT_INITIALIZED', message: 'SDK が初期化されていません' }
+    const store = useStore()
+    await store.init(KEY)
+    await store.start()
+    expect(store.canStart).toBe(true)
+  })
+
   it('start は sdkVersion がない（未初期化）なら何もしない', async () => {
     const store = useStore()
     await store.start()

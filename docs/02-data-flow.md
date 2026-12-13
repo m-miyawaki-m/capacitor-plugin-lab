@@ -24,7 +24,8 @@ sequenceDiagram
     MP->>AD: initialize(key)
     AD->>SDK: initialize(key)
     A->>B: getSdkInfo()
-    B-->>S: { version: '1.0.0' } → sdkVersion
+    B-->>A: { version: '1.0.0' }
+    A-->>S: { sdkVersion: '1.0.0' } → sdkVersion
 
     Note over U,SDK: 「開始」を押す
     U->>P: 開始

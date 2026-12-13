@@ -9,6 +9,7 @@ import java.util.concurrent.TimeUnit;
 /**
  * カメラで読み取る SDK の代役。
  * カメラは使わず、一定間隔で乱数から読み取り結果を作って ScanListener に流し続ける。
+ * コールバックは SDK のロックを持ったまま呼ぶので、コールバックの中から stopScan などを呼んで待ち合わせないこと。
  */
 public final class MockScannerSdk {
 
@@ -89,20 +90,21 @@ public final class MockScannerSdk {
     }
 
     private void tick(ScanConfig config, ScanListener l) {
-        // stopScan と競合したときに、止めた後の結果を出さない。
+        // 確認と通知を同じロックの中で行う。stopScan も同じロックで STOPPED を通知するので、
+        // 「STOPPED の後に結果が届く」ことがない（ロックを外してから通知すると、その隙に止められてしまう）。
         synchronized (this) {
             if (listener != l) {
                 return;
             }
+            if (random.nextDouble() < config.getErrorRate()) {
+                log("error E_SENSOR_TIMEOUT");
+                l.onError(new ScanError("E_SENSOR_TIMEOUT", "一時的に読み取れませんでした"));
+                return;
+            }
+            ScanResult result = nextResult();
+            log("scanned " + result);
+            l.onScanned(result);
         }
-        if (random.nextDouble() < config.getErrorRate()) {
-            log("error E_SENSOR_TIMEOUT");
-            l.onError(new ScanError("E_SENSOR_TIMEOUT", "一時的に読み取れませんでした"));
-            return;
-        }
-        ScanResult result = nextResult();
-        log("scanned " + result);
-        l.onScanned(result);
     }
 
     private ScanResult nextResult() {

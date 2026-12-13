@@ -45,11 +45,27 @@ App.addListener('appStateChange', ({ isActive }) => { ... })
 @PluginMethod(returnType = PluginMethod.RETURN_CALLBACK)
 public void watch(PluginCall call) {
     call.setKeepAlive(true);        // resolve しても call を捨てない
-    savedCallId = call.getCallbackId();
-    // 結果が出るたびに call.resolve(data) を呼ぶ
+    bridge.saveCall(call);          // 後で取り出せるように Bridge に預ける
+    watchingCallId = call.getCallbackId();
 }
-// 終わるときは bridge.releaseCall(call) で解放する
+
+// 結果が出るたびに（別のメソッドやコールバックの中で）
+PluginCall call = bridge.getSavedCall(watchingCallId);
+if (call != null) {
+    call.resolve(data);             // keepAlive なので何度でも resolve できる
+}
+
+@PluginMethod
+public void clearWatch(PluginCall call) {
+    PluginCall watching = bridge.getSavedCall(watchingCallId);
+    if (watching != null) {
+        bridge.releaseCall(watching);   // 預けた call を解放する
+    }
+    call.resolve();
+}
 ```
+
+`callbackId` だけを覚えておいても resolve はできません。`PluginCall` そのものをフィールドに持つか、上のように `bridge.saveCall` で預けておく必要があります。
 
 ```ts
 const id = await Plugin.watch({}, (data, err) => { ... })

@@ -41,10 +41,13 @@ export function defineScannerStore(port: ScannerPort) {
     const permissionDenied = ref(false)
     const options = ref<ScanOptions>({ intervalMs: 1000, errorRate: 0.1 })
 
+    // 開始処理の途中（権限確認やネイティブの応答待ち）。連打で 2 回目の開始が走らないようにする。
+    const starting = ref(false)
+
     let nextId = 1
     let handlersRegistered = false
 
-    const canStart = computed(() => sdkVersion.value !== null && state.value !== 'scanning')
+    const canStart = computed(() => sdkVersion.value !== null && state.value !== 'scanning' && !starting.value)
 
     const registerHandlers = () => {
       if (handlersRegistered) return
@@ -77,17 +80,26 @@ export function defineScannerStore(port: ScannerPort) {
         lastError.value = INVALID_ARGUMENT
         return
       }
-      if (!(await port.ensurePermission())) {
-        permissionDenied.value = true
-        lastError.value = PERMISSION_DENIED
-        return
-      }
-      permissionDenied.value = false
-      lastError.value = null
+      starting.value = true
       try {
+        if (!(await port.ensurePermission())) {
+          permissionDenied.value = true
+          lastError.value = PERMISSION_DENIED
+          return
+        }
+        permissionDenied.value = false
+        lastError.value = null
         await port.start({ ...options.value })
       } catch (e) {
-        lastError.value = toScannerError(e)
+        const error = toScannerError(e)
+        if (error.code === 'E_ALREADY_SCANNING') {
+          // ネイティブ側はすでに読み取り中（WebView の再読み込み後など）。画面の状態を合わせるだけでよい。
+          state.value = 'scanning'
+        } else {
+          lastError.value = error
+        }
+      } finally {
+        starting.value = false
       }
     }
 
