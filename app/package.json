@@ -15,6 +15,7 @@
     "test:watch": "vitest"
   },
   "dependencies": {
+    "@capacitor/android": "^8.7.1",
     "@capacitor/core": "8.7.1",
     "@mdi/font": "7.4.47",
     "capacitor-mock-scanner": "file:../plugin",
@@ -23,6 +24,7 @@
     "vuetify": "4.3.6"
   },
   "devDependencies": {
+    "@capacitor/cli": "^8.7.1",
     "@tsconfig/node22": "22.0.7",
     "@types/node": "22.20.7",
     "@vitejs/plugin-vue": "6.1.1",
