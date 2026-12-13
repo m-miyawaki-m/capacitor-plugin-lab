@@ -28,6 +28,8 @@ capacitor-plugin-lab/
 6. [プラグインの呼び出し方（最小の例）](docs/06-usage.md)
 7. [自作の jar とメーカーの aar の違い（実際に切り替える）](docs/07-jar-and-aar.md)
 8. **[人が順に確かめるためのガイド（懸念点・ビルドの注意・VSCode と Android Studio の比較）](docs/08-step-by-step-guide.md)** ← まずはここから
+9. [USB の実機アプリと PC の Prism モックをつなぐ（方針と設定・設計段階）](docs/09-prism-mock-connection.md)
+10. [本番のアプリを作るときの工程別 TODO](docs/10-implementation-todo.md)
 
 設計書と実装計画: [docs/superpowers/](docs/superpowers/)
 
