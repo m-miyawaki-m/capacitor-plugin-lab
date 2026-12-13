@@ -102,6 +102,117 @@ Timber の最新版は、調査時点では確認できませんでした（5.0.
 
 ---
 
+## 6. 案：フロントとプラグインのログを、フロントからまとめて送る
+
+要件を「フロント（Vue）とプラグイン（Java）の不具合を1か所で管理し、フロントからサーバーへ送る」とした場合の構成案です。**設計段階で、実装はしていません。** クラスやファイルの名前は仮のものです。
+
+この要件では、5 の結論が1点変わります。Capacitor の `Logger` は Logcat に書くだけで、出力先を足せません。プラグインのログを JS へも流すため、プラグイン側に専用の窓口（下の図の `PluginLog`）を置きます。これは Timber の Tree と同じ考え方です。
+
+### 6.1 全体図
+
+```mermaid
+flowchart TB
+    subgraph PLUGIN["plugin（Java）"]
+        direction TB
+        SDKAD["ScannerSdkAdapter など<br/>プラグインの処理"]
+        PLOG["PluginLog（新設）<br/>ログの窓口"]
+        CRASH["CrashRecorder（新設）<br/>落ちる直前にファイルへ書く"]
+        MP["MockScannerPlugin<br/>Capacitor との境界"]
+        SDKAD -- "PluginLog.w(...)" --> PLOG
+        PLOG -- "Logcat にも出す" --> LOGCAT[("Logcat")]
+        PLOG --> MP
+        CRASH -- "クラッシュ記録ファイル" --> FILE[("端末内のファイル")]
+        FILE -- "次の起動時に読む" --> MP
+    end
+
+    MP == "イベント 'log'<br/>（Capacitor Bridge）" ==> SRC
+
+    subgraph APP["app（Vue + Vuetify）"]
+        direction TB
+        SRC["pluginLogSource.ts（新設）<br/>プラグインのログを受け取る"]
+        VUE["画面・Store・API の処理<br/>logger.error(...)"]
+        LOGGER["logger（新設）<br/>JS のロガー。出力先を束ねる"]
+        SRC --> LOGGER
+        VUE --> LOGGER
+        LOGGER -- "出力先 1" --> CONSOLE["console<br/>（開発時。Logcat にも転送される）"]
+        LOGGER -- "出力先 2" --> QUEUE[("送信待ちの箱<br/>IndexedDB など<br/>件数の上限あり")]
+        LOGGER -- "出力先 3" --> VIEW["ログ画面（Vuetify）<br/>現場で端末から見る"]
+        QUEUE --> SENDER["logSender.ts（新設）<br/>通信できるときにまとめて送る<br/>失敗したら箱に残す"]
+    end
+
+    SENDER == "POST /api/logs" ==> SERVER
+
+    subgraph BACK["サーバー"]
+        SERVER["ログを受け取る API<br/>（開発中は Prism のモック）"]
+    end
+```
+
+### 6.2 層ごとの役割
+
+| 場所 | 部品（仮の名前） | 役割 |
+| --- | --- | --- |
+| plugin（Java） | `PluginLog` | プラグインのログの窓口。Logcat に出し、同時に JS へイベントで渡す |
+| plugin（Java） | `CrashRecorder` | 例外でアプリが落ちる直前に、内容を端末内のファイルへ書く |
+| plugin（境界） | `MockScannerPlugin` | イベント `log` を JS に送る。起動時に、前回のクラッシュ記録を渡す |
+| plugin（契約） | `definitions.ts` | イベント `log` の型（レベル、タグ、メッセージ、時刻）を足す |
+| app（受け口） | `pluginLogSource.ts` | プラグインのイベントを受け取り、`logger` に渡す |
+| app（窓口） | `logger` | 画面・Store・プラグインのログを1か所で受け、出力先に配る |
+| app（出力先） | console / 送信待ちの箱 / ログ画面 | 開発時の確認、送信、現場での確認 |
+| app（送信） | `logSender.ts` | 箱にたまったログを、通信できるときにまとめて送る |
+| サーバー | `POST /api/logs` | 受け取って保存する。開発中は `openapi.yaml` に定義して Prism で受ける |
+
+### 6.3 クラッシュしたときの流れ
+
+ネイティブでアプリが落ちると、WebView も一緒に止まります。そのため、その場ではフロントから送れません。「書いておいて、次の起動時に送る」流れにします。
+
+```mermaid
+sequenceDiagram
+    autonumber
+    participant SDK as SDK / プラグインの処理
+    participant CR as CrashRecorder
+    participant F as 端末内のファイル
+    participant MP as MockScannerPlugin
+    participant JS as app（logger / logSender）
+    participant SV as サーバー
+
+    Note over SDK,SV: 1回目の起動：アプリが落ちる
+    SDK->>CR: 想定外の例外
+    CR->>F: 例外の内容と時刻を書く
+    Note over SDK,JS: アプリが終了（WebView も止まる）
+
+    Note over SDK,SV: 2回目の起動：前回の分を送る
+    JS->>MP: getPendingCrashReports()
+    MP->>F: 記録を読む
+    MP-->>JS: クラッシュの記録
+    JS->>JS: 送信待ちの箱に入れる
+    JS->>SV: POST /api/logs
+    SV-->>JS: 受け取り完了
+    JS->>MP: clearCrashReports()
+    MP->>F: 記録を消す
+```
+
+### 6.4 既製のサービスを使う場合との違い
+
+Sentry などのエラー収集サービスを使う場合、送るのは各層の SDK です。フロントが送るわけではありません。
+
+| | 自作（6.1 の構成） | 既製のサービス（Sentry など） |
+| --- | --- | --- |
+| 送る主体 | フロントがまとめて送る | JS とネイティブの SDK が、それぞれ直接送る |
+| 作るもの | 6.2 の部品すべてと、受け取る API | 初期化の設定だけ（管理画面は最初からある） |
+| クラッシュ | 6.3 の仕組みを自分で作る | SDK が拾い、次の起動時に送る |
+| 送り先 | 自社のサーバー | 外部のサービス（業務アプリでは許可が必要なことが多い） |
+
+Sentry や Crashlytics の Capacitor 8 への対応状況は、まだ確認していません。
+
+### 6.5 決めること
+
+- [ ] 外部のサービスを使ってよいか（使えるなら 6.4 の右の列、使えないなら 6.1 の構成）
+- [ ] 送るレベル（例：warn 以上だけ送る）と、箱にためる件数の上限
+- [ ] ログに含めてはいけない値（読み取ったコード、個人情報、トークン）
+- [ ] ログ画面を現場の作業者に見せるか、管理者だけにするか
+
+---
+
 ## 参考
 
 - [JakeWharton/timber（GitHub）](https://github.com/JakeWharton/timber)
