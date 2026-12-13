@@ -1,5 +1,8 @@
 package com.example.mockscanner.sdk;
 
+import java.io.IOException;
+import java.io.InputStream;
+import java.util.Properties;
 import java.util.Random;
 import java.util.concurrent.Executors;
 import java.util.concurrent.ScheduledExecutorService;
@@ -35,13 +38,30 @@ public final class MockScannerSdk {
         return VERSION;
     }
 
+    /**
+     * この SDK が jar と aar のどちらでビルドされたか（"jar" / "aar"、不明なら "unknown"）。
+     * META-INF/mock-scanner-sdk.properties から読む。差し替えが効いているかを確かめるための目印。
+     */
+    public String getPackaging() {
+        try (InputStream in = MockScannerSdk.class.getResourceAsStream("/META-INF/mock-scanner-sdk.properties")) {
+            if (in == null) {
+                return "unknown";
+            }
+            Properties props = new Properties();
+            props.load(in);
+            return props.getProperty("packaging", "unknown");
+        } catch (IOException e) {
+            return "unknown";
+        }
+    }
+
     public void initialize(String licenseKey) throws ScannerException {
         if (licenseKey == null || licenseKey.isBlank() || !licenseKey.startsWith(LICENSE_PREFIX)) {
             log("initialize failed: invalid license key");
             throw new ScannerException("E_LICENSE_INVALID", "ライセンスキーが不正です");
         }
         initialized = true;
-        log("initialized (version " + VERSION + ")");
+        log("initialized (version " + VERSION + ", packaging " + getPackaging() + ")");
     }
 
     public boolean isInitialized() {

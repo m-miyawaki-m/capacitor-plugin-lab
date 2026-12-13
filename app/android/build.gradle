@@ -21,6 +21,12 @@ allprojects {
     repositories {
         google()
         mavenCentral()
+        // SDK を aar（Maven）で使うときに必要。プラグイン側に書いたリポジトリは、アプリの依存解決では使われない。
+        // 実物の SDK では、メーカーが案内する Maven リポジトリの URL をここに書く。
+        maven {
+            name = 'vendor'
+            url = uri("${rootDir}/../../vendor-maven")
+        }
     }
 }
 

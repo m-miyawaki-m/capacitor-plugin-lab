@@ -43,15 +43,34 @@ android {
 }
 
 
+// どちらの形の SDK を使うか。gradle.properties か -P で切り替える（既定は jar）。
+//   jar : libs/mock-scanner-sdk.jar（自作の jar を直接置く形）
+//   aar : ../../vendor-maven にある com.example.mockscanner:mock-scanner-sdk:1.0.0（メーカーが aar を Maven で配る形）
+def mockScannerSdk = (project.findProperty('mockScannerSdk') ?: 'jar').toString()
+if (!['jar', 'aar'].contains(mockScannerSdk)) {
+    throw new GradleException("mockScannerSdk は jar か aar を指定してください: ${mockScannerSdk}")
+}
+logger.lifecycle("[capacitor-mock-scanner] SDK = ${mockScannerSdk}")
+
 repositories {
     google()
     mavenCentral()
+    // メーカーの Maven リポジトリの代わり（このリポジトリの vendor-maven フォルダー）
+    maven {
+        name = 'vendor'
+        url = uri("${projectDir}/../../vendor-maven")
+    }
 }
 
 
 dependencies {
-    // ベンダーから渡される SDK（ここではダミー）。sdk/ の copyJarToPlugin で置かれる。
-    implementation files('libs/mock-scanner-sdk.jar')
+    if (mockScannerSdk == 'aar') {
+        // aar を Maven の座標で参照する。aar の AndroidManifest・難読化設定・依存（POM）も一緒に取り込まれる。
+        implementation 'com.example.mockscanner:mock-scanner-sdk:1.0.0'
+    } else {
+        // 自作の jar を直接置く形。sdk/ の copyJarToPlugin で置かれる。
+        implementation files('libs/mock-scanner-sdk.jar')
+    }
     implementation project(':capacitor-android')
     implementation "androidx.appcompat:appcompat:$androidxAppCompatVersion"
     testImplementation "junit:junit:$junitVersion"

@@ -77,6 +77,12 @@ class MockScannerSdkTest {
     }
 
     @Test
+    void getPackagingはjarでビルドしたときjarを返す() {
+        // 同じソースを aar としてもビルドする。どちらが使われているかを実行時に見分けるための目印。
+        assertEquals("jar", new MockScannerSdk().getPackaging());
+    }
+
+    @Test
     void initializeは空白キーでE_LICENSE_INVALID() {
         ScannerException e = assertThrows(ScannerException.class, () -> new MockScannerSdk().initialize("  "));
         assertEquals("E_LICENSE_INVALID", e.getCode());
