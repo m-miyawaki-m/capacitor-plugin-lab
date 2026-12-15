@@ -36,6 +36,8 @@ capacitor-plugin-lab/
 10. [本番のアプリを作るときの工程別 TODO](docs/10-implementation-todo.md)
 11. [Android アプリのロガーの考え方（Timber・標準 API・Vue 側の比較・調査段階）](docs/11-logging-approach.md)
 12. [2 つのカメラ SDK（端末カメラ・外部 BLE カメラ）を 1 つのプラグインで扱う](docs/12-two-camera-sdks.md)
+13. [アーキテクチャの考え方（版・WebView・物理層・UI 層・外部連携）](docs/13-architecture-principles.md)
+14. [テストの手法（6 段のテスト・偽物の使い分け・実機の確認手順）](docs/14-testing-strategy.md)
 
 設計書と実装計画: [docs/superpowers/](docs/superpowers/)
 

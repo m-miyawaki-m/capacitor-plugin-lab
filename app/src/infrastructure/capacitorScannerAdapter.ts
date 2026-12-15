@@ -1,5 +1,23 @@
-// ScannerPort を Capacitor プラグインで実装する。
-// capacitor-mock-scanner を import してよいのは、アプリの中でこのファイルだけ。
+// ScannerPort を Capacitor プラグインで実装する（アプリ側のアダプター）。
+//
+// 立ち位置:
+//   画面 → store → ScannerPort（domain/scanner.ts の約束）
+//                       ↑ 実装
+//                 ★ このファイル ── import ──▶ capacitor-mock-scanner（プラグインの JS 側）
+//                                                ═ Bridge ═▶ MockScannerPlugin（Java）
+//
+// このファイルの仕事は「プラグインの言葉」と「アプリの言葉」の翻訳だけ:
+//   - 引数: (source, licenseKey) → { source, licenseKey } のようにオブジェクトに詰める
+//   - 戻り値: getSdkInfo() の { builtin: { version }, external: { version } } から、そのカメラの版だけを取り出す
+//   - イベント: scannedAt の ISO 文字列 → Date、deviceFound の deviceId → id など、アプリの型に直す
+//   - エラー: プラグインの reject（{ code, message } を持つ Error）→ アプリの ScannerError（ただのオブジェクト）
+//   - 権限: アプリは「このカメラは使えるか」だけを聞く。どの権限（camera / bluetooth）を見るかはここで決める
+//
+// 約束:
+//   - capacitor-mock-scanner を import してよいのは、アプリの中でこのファイルだけ。
+//     画面や store がプラグインを直接呼ぶと、SDK やプラグインの変更が画面まで波及する。
+//   - 判断（開始してよいか、どのエラーを画面に出すか）はここでしない。それは store の仕事。
+//   - テストでは、プラグインを偽物に差し替えて（引数 plugin）この翻訳だけを確かめる（capacitorScannerAdapter.test.ts）。
 import { MockScanner, type MockScannerPlugin } from 'capacitor-mock-scanner'
 import { isScannerError, type ScannerError, type ScannerPort, type ScannerSource } from '@/domain/scanner'
 
@@ -14,7 +32,10 @@ const rethrow = (e: unknown): never => {
   throw toScannerError(e)
 }
 
-/** カメラの種類ごとに要る権限の名前（プラグインの権限のエイリアス） */
+/**
+ * カメラの種類ごとに要る権限の名前（プラグインの権限のエイリアス）。
+ * 端末カメラ = Android の CAMERA、外部カメラ = BLUETOOTH_SCAN と BLUETOOTH_CONNECT（プラグインの @Permission を参照）。
+ */
 const PERMISSION_OF = { builtin: 'camera', external: 'bluetooth' } as const
 
 export function createCapacitorScannerPort(plugin: MockScannerPlugin = MockScanner): ScannerPort {
@@ -29,6 +50,8 @@ export function createCapacitorScannerPort(plugin: MockScannerPlugin = MockScann
       }
     },
 
+    // 1. まず今の状態を見る（ダイアログは出ない）。許可済みならそれで終わり。
+    // 2. まだなら、そのカメラに要る権限だけを求める（両方を一度に求めると、使わない権限のダイアログまで出てしまう）。
     async ensurePermission(source) {
       const alias = PERMISSION_OF[source]
       const current = await plugin.checkPermissions()
@@ -48,6 +71,10 @@ export function createCapacitorScannerPort(plugin: MockScannerPlugin = MockScann
       await plugin.stopScan().catch(rethrow)
     },
 
+    // addListener は Promise を返すが、ここでは待たない（store の登録処理を同期のままにするため）。
+    // store は init の最初（initialize や startScan より前）に登録するので、読み取りが始まる頃には登録が終わっている。
+    // 逆に、startScan の後で登録すると最初のイベントを取りこぼすことがあるので、順番を変えないこと。
+    // 後片付けは dispose の removeAllListeners でまとめて行う。
     onResult(cb) {
       void plugin.addListener('scanResult', (r) =>
         cb({
