@@ -35,5 +35,7 @@ public class ScanResultMapperTest {
         assertEquals("LAB-000123", dto.getValue());
         assertEquals("code128", dto.getFormat());
         assertEquals("1970-01-01T00:00:00.000Z", dto.getScannedAt());
+        assertEquals("builtin", dto.getSource());
+        assertEquals(null, dto.getDeviceId());
     }
 }

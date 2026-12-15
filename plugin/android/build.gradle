@@ -21,7 +21,8 @@ android {
     namespace = "com.example.mockscanner.plugin"
     compileSdk = project.hasProperty('compileSdkVersion') ? rootProject.ext.compileSdkVersion : 36
     defaultConfig {
-        minSdkVersion project.hasProperty('minSdkVersion') ? rootProject.ext.minSdkVersion : 24
+        // Android 13（API 33）以上だけを対象にする（BLE の権限を新しい形だけで扱うため）
+        minSdkVersion project.hasProperty('minSdkVersion') ? rootProject.ext.minSdkVersion : 33
         targetSdkVersion project.hasProperty('targetSdkVersion') ? rootProject.ext.targetSdkVersion : 36
         versionCode 1
         versionName "1.0"
@@ -71,6 +72,9 @@ dependencies {
         // 自作の jar を直接置く形。sdk/ の copyJarToPlugin で置かれる。
         implementation files('libs/mock-scanner-sdk.jar')
     }
+    // adapter2: 外部接続（BLE）カメラの SDK。同じメーカーの別の SDK（sdk-ble/ の copyJarToPlugin で置かれる）。
+    // メーカーから aar で届いたら、上の端末カメラと同じく Maven の座標に置き換える。
+    implementation files('libs/mock-ble-camera-sdk.jar')
     implementation project(':capacitor-android')
     implementation "androidx.appcompat:appcompat:$androidxAppCompatVersion"
     testImplementation "junit:junit:$junitVersion"

@@ -1,4 +1,15 @@
 <manifest xmlns:android="http://schemas.android.com/apk/res/android">
-    <!-- 実物のカメラ SDK で必要になる権限。ダミーはカメラを使わないが、権限の流れを学ぶために宣言する。 -->
+    <!-- 実物のカメラ SDK で必要になる権限。ダミーはカメラも BLE も使わないが、権限の流れを学ぶために宣言する。 -->
+
+    <!-- adapter1: 端末カメラ -->
     <uses-permission android:name="android.permission.CAMERA" />
+
+    <!-- adapter2: 外部接続の BLE カメラ（Android 12 以上の権限。このプラグインは Android 13 以上が対象）。
+         位置情報は求めないので neverForLocation を付ける（SDK が BLE ビーコンで位置を推定する場合は外す）。 -->
+    <uses-permission
+        android:name="android.permission.BLUETOOTH_SCAN"
+        android:usesPermissionFlags="neverForLocation" />
+    <uses-permission android:name="android.permission.BLUETOOTH_CONNECT" />
+    <!-- BLE がない端末にもインストールはできるようにする（外部カメラが使えないだけ） -->
+    <uses-feature android:name="android.hardware.bluetooth_le" android:required="false" />
 </manifest>

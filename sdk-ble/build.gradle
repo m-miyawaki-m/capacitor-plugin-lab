@@ -1,0 +1,48 @@
+// 外部接続（BLE）カメラの SDK の代役。端末カメラの SDK（../sdk）と同じメーカーが、別の jar / aar として配る想定。
+// Android にも Capacitor にも依存しない純粋な Java ライブラリ（実物の BLE 通信はしない）。
+plugins {
+    id 'java-library'
+}
+
+group = 'com.example.mockble'
+version = '1.0.0'
+
+repositories {
+    mavenCentral()
+}
+
+java {
+    toolchain {
+        languageVersion = JavaLanguageVersion.of(21)
+    }
+}
+
+tasks.withType(JavaCompile).configureEach {
+    // Android の D8 で確実に扱えるよう、バイトコードは Java 17 にする。
+    options.release = 17
+    options.encoding = 'UTF-8'
+}
+
+dependencies {
+    testImplementation platform('org.junit:junit-bom:5.11.4')
+    testImplementation 'org.junit.jupiter:junit-jupiter'
+    testRuntimeOnly 'org.junit.platform:junit-platform-launcher'
+}
+
+tasks.named('test') {
+    useJUnitPlatform()
+    testLogging {
+        events 'failed'
+        exceptionFormat 'full'
+    }
+}
+
+tasks.named('jar') {
+    archiveFileName = 'mock-ble-camera-sdk.jar'
+}
+
+// ベンダー提供の jar を置く場所（plugin/android/libs）へコピーする。
+tasks.register('copyJarToPlugin', Copy) {
+    from tasks.named('jar')
+    into layout.projectDirectory.dir('../plugin/android/libs')
+}
