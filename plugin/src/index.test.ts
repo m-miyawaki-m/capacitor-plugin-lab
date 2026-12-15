@@ -13,14 +13,14 @@ describe('MockScanner（registerPlugin 経由・Web）', () => {
     void MockScanner.addListener('scanResult', (r) => results.push(r));
     void MockScanner.addListener('scanStateChange', (s) => states.push(s));
 
-    await MockScanner.initialize({ licenseKey: 'MOCK-LAB-0001' });
-    await MockScanner.startScan({ intervalMs: 100, errorRate: 0 });
+    await MockScanner.initialize({ source: 'builtin', licenseKey: 'MOCK-LAB-0001' });
+    await MockScanner.startScan({ source: 'builtin', intervalMs: 100, errorRate: 0 });
     await wait(250);
-    expect(states).toEqual([{ state: 'scanning' }]);
+    expect(states).toEqual([{ source: 'builtin', state: 'scanning' }]);
     expect(results.length).toBeGreaterThan(0);
 
     await MockScanner.stopScan();
-    expect(states.at(-1)).toEqual({ state: 'stopped' });
+    expect(states.at(-1)).toEqual({ source: 'builtin', state: 'stopped' });
     const count = results.length;
     await wait(250);
     expect(results).toHaveLength(count);

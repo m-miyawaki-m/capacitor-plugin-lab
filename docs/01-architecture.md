@@ -1,5 +1,7 @@
 # 01. アーキテクチャと層構造
 
+> 2026-12-15 追記: プラグインは 2 つのカメラ SDK（端末カメラ・外部 BLE カメラ）を扱う形になりました。この資料の `ScannerSdkAdapter` は今は `BuiltinScannerAdapter`（adapter1）です。2 つ目のアダプターとセッションの層は [12-two-camera-sdks.md](12-two-camera-sdks.md) を見てください。
+
 このリポジトリは「ネイティブ SDK（Java）を Capacitor プラグインで包み、Vue の画面から使う」ための構成を、3 つのフォルダに分けて示しています。
 
 ## 全体図

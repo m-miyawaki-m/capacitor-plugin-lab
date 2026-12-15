@@ -4,9 +4,12 @@
 
 実際のカメラ SDK の代わりに、一定間隔で乱数のバーコード値を出すダミー SDK を使います。実物の SDK が届いたときに、差し替える場所がはっきりしていることをゴールにしています。
 
+カメラは 2 種類です。**端末カメラ**（adapter1）と、**外部接続の BLE カメラ**（adapter2。探す・接続・切断がある）を、1 つのプラグインの中で切り替えて使います（同時には使いません。[12-two-camera-sdks.md](docs/12-two-camera-sdks.md)）。
+
 ```
 capacitor-plugin-lab/
-├─ sdk/          ダミー SDK（純粋な Java → mock-scanner-sdk.jar）
+├─ sdk/          ダミー SDK・端末カメラ用（純粋な Java → mock-scanner-sdk.jar）
+├─ sdk-ble/      ダミー SDK・外部 BLE カメラ用（純粋な Java → mock-ble-camera-sdk.jar）
 ├─ sdk-aar/      同じ SDK を aar としてビルド（メーカー提供の aar の代役）
 ├─ vendor-maven/ aar を置いたローカルの Maven リポジトリ
 ├─ plugin/       Capacitor プラグイン capacitor-mock-scanner（TS + Android/Java。jar / aar を切り替え可能）
@@ -15,7 +18,8 @@ capacitor-plugin-lab/
 ```
 
 ```
-画面 → Pinia store → ScannerPort → Capacitor アダプター ═ Bridge ═ MockScannerPlugin → ScannerSdkAdapter → MockScannerSdk
+画面 → Pinia store → ScannerPort → Capacitor アダプター ═ Bridge ═ MockScannerPlugin → ScannerSession ─┬ BuiltinScannerAdapter（adapter1）→ MockScannerSdk
+                                                                                          └ BleScannerAdapter（adapter2）    → MockBleCameraSdk
 ```
 
 ## ドキュメント
@@ -31,6 +35,7 @@ capacitor-plugin-lab/
 9. [USB の実機アプリと PC の Prism モックをつなぐ（方針と設定・設計段階）](docs/09-prism-mock-connection.md)
 10. [本番のアプリを作るときの工程別 TODO](docs/10-implementation-todo.md)
 11. [Android アプリのロガーの考え方（Timber・標準 API・Vue 側の比較・調査段階）](docs/11-logging-approach.md)
+12. [2 つのカメラ SDK（端末カメラ・外部 BLE カメラ）を 1 つのプラグインで扱う](docs/12-two-camera-sdks.md)
 
 設計書と実装計画: [docs/superpowers/](docs/superpowers/)
 
@@ -47,4 +52,4 @@ npx cap run android              # USB 接続した実機で確認
 
 ## 版
 
-Capacitor 8.7.1 / compileSdk・targetSdk 36 / minSdk 24 / JDK 21 / Node 22 / Vue 3.5 / Vuetify 4.3 / Pinia 4.1
+Capacitor 8.7.1 / compileSdk・targetSdk 36 / minSdk 33（Android 13 以上） / JDK 21 / Node 22 / Vue 3.5 / Vuetify 4.3 / Pinia 4.1
