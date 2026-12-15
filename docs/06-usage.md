@@ -42,7 +42,7 @@ onMounted(async () => {
 
   // ② 初期化（ライセンスキー）
   try {
-    await MockScanner.initialize({ licenseKey: 'MOCK-LAB-0001' })
+    await MockScanner.initialize({ source: 'builtin', licenseKey: 'MOCK-LAB-0001' })
   } catch (e: any) {
     error.value = `${e.code}: ${e.message}` // E_LICENSE_INVALID など
   }
@@ -50,13 +50,13 @@ onMounted(async () => {
 
 async function start() {
   // ③ 権限 → ④ 開始
-  const perm = await MockScanner.requestPermissions()
+  const perm = await MockScanner.requestPermissions({ permissions: ['camera'] })
   if (perm.camera !== 'granted') {
     error.value = 'カメラの許可がありません'
     return
   }
   try {
-    await MockScanner.startScan({ intervalMs: 1000, errorRate: 0.1 })
+    await MockScanner.startScan({ source: 'builtin', intervalMs: 1000, errorRate: 0.1 })
   } catch (e: any) {
     error.value = `${e.code}: ${e.message}`
   }

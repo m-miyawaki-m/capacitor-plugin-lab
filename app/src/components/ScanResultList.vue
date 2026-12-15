@@ -12,6 +12,12 @@ const time = (d: Date) => d.toLocaleTimeString('ja-JP', { hour: '2-digit', minut
     <v-list-item v-for="r in results" :key="r.id">
       <div class="d-flex ga-3 align-center">
         <span class="text-medium-emphasis">{{ time(r.scannedAt) }}</span>
+        <v-icon
+          :data-testid="`result-source-${r.source}`"
+          :icon="r.source === 'builtin' ? 'mdi-cellphone' : 'mdi-bluetooth'"
+          size="small"
+          :title="r.source === 'builtin' ? '端末カメラ' : `外部カメラ ${r.deviceId ?? ''}`"
+        />
         <v-chip size="x-small" label>{{ r.format.toUpperCase() }}</v-chip>
         <span class="font-weight-medium text-truncate">{{ r.value }}</span>
       </div>

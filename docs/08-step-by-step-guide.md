@@ -124,7 +124,7 @@ npx @capacitor/create-plugin@0.22.0 plugin `
 
 - 権限は `@CapacitorPlugin(permissions = @Permission(alias = "camera", strings = { Manifest.permission.CAMERA }))` で宣言し、`plugin/android/src/main/AndroidManifest.xml` にも `<uses-permission>` を書きます。
 - `checkPermissions` と `requestPermissions` は、基底クラスの標準の実装がそのまま使えます。
-- `java.time` は API 26 以上の機能なので、minSdk 24 ではそのままでは使えません（日付は `SimpleDateFormat`）。core library desugaring を有効にすれば使えますが、アプリ側でも設定が必要です。
+- `java.time` は API 26 以上の機能なので、minSdk 24 ではそのままでは使えません（日付は `SimpleDateFormat`）。core library desugaring を有効にすれば使えますが、アプリ側でも設定が必要です。（2026-12-15 追記: Android 13 以上だけを対象にしたので、今の minSdk は 33 です。`java.time` もそのまま使えます）
 
 確認:
 - [ ] `cd plugin\android` → `.\gradlew.bat build test` が `BUILD SUCCESSFUL`

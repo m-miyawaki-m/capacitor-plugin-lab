@@ -1,5 +1,7 @@
 # 02. データの流れ
 
+> 2026-12-15 追記: プラグインは 2 つのカメラ（端末カメラ・外部 BLE カメラ）を扱う形になりました。この図は端末カメラ（adapter1）の流れで、`ScannerSdkAdapter` は `BuiltinScannerAdapter` に、`initialize` などには `source` が付きました。外部カメラの流れは [12-two-camera-sdks.md](12-two-camera-sdks.md) を見てください。
+
 ## 起動から「開始」ボタン、結果の表示まで
 
 ```mermaid

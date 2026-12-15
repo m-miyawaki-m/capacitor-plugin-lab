@@ -32,6 +32,7 @@ const mountPage = async () => {
 describe('ScannerPage', () => {
   beforeEach(() => {
     vi.stubEnv('VITE_SCANNER_LICENSE_KEY', 'MOCK-LAB-0001')
+    vi.stubEnv('VITE_EXTERNAL_SCANNER_LICENSE_KEY', 'BLE-LAB-0001')
     Object.assign(h.port, new FakeScannerPort())
   })
 
@@ -40,10 +41,13 @@ describe('ScannerPage', () => {
     document.body.innerHTML = ''
   })
 
-  it('マウント時に VITE_SCANNER_LICENSE_KEY で init し、SDK バージョンが表示される', async () => {
+  it('マウント時に 2 つのライセンスキーで init し、両方の SDK バージョンが表示される', async () => {
     const wrapper = await mountPage()
-    expect(h.port.initializeCalls).toEqual(['MOCK-LAB-0001'])
-    expect(wrapper.text()).toContain('SDK v1.0.0')
+    expect(h.port.initializeCalls).toEqual([
+      ['builtin', 'MOCK-LAB-0001'],
+      ['external', 'BLE-LAB-0001'],
+    ])
+    expect(wrapper.get('[data-testid="sdk-versions"]').text()).toBe('端末 v1.0.0 / 外部 v2.0.0')
   })
 
   it('開始ボタンを押すと port.start が呼ばれ、scanning 中は開始ボタンが disabled', async () => {
@@ -53,7 +57,7 @@ describe('ScannerPage', () => {
 
     await startButton().trigger('click')
     await flushPromises()
-    expect(h.port.startCalls).toEqual([{ intervalMs: 1000, errorRate: 0.1 }])
+    expect(h.port.startCalls).toEqual([['builtin', { intervalMs: 1000, errorRate: 0.1 }]])
 
     h.port.emitState('scanning')
     await flushPromises()
@@ -63,7 +67,7 @@ describe('ScannerPage', () => {
 
   it('結果が届くと一覧に値と形式が出る', async () => {
     const wrapper = await mountPage()
-    h.port.emitResult({ value: 'A8F3K2QZ', format: 'qr', scannedAt: new Date() })
+    h.port.emitResult({ value: 'A8F3K2QZ', format: 'qr', scannedAt: new Date(), source: 'builtin' })
     await flushPromises()
     const list = wrapper.get('[data-testid="results"]').text()
     expect(list).toContain('A8F3K2QZ')
@@ -71,7 +75,7 @@ describe('ScannerPage', () => {
   })
 
   it('permissionDenied のとき「許可を求める」ボタンが出て、押すと ensurePermission が呼ばれる', async () => {
-    h.port.permission = false
+    h.port.permission.builtin = false
     const wrapper = await mountPage()
     expect(wrapper.find('[data-testid="request-permission"]').exists()).toBe(false)
 
@@ -80,10 +84,10 @@ describe('ScannerPage', () => {
     const button = wrapper.get('[data-testid="request-permission"]')
     expect(button.text()).toContain('許可を求める')
 
-    h.port.permission = true
+    h.port.permission.builtin = true
     await button.trigger('click')
     await flushPromises()
-    expect(h.port.ensurePermissionCalls).toBe(2)
+    expect(h.port.ensurePermissionCalls).toEqual(['builtin', 'builtin'])
     expect(wrapper.find('[data-testid="request-permission"]').exists()).toBe(false)
   })
 
@@ -96,10 +100,50 @@ describe('ScannerPage', () => {
   })
 
   it('ライセンスキーが不正なら開始ボタンは押せず、エラーが表示される', async () => {
-    h.port.initializeError = { code: 'E_LICENSE_INVALID', message: 'ライセンスキーが不正です' }
+    h.port.initializeErrors.builtin = { code: 'E_LICENSE_INVALID', message: 'ライセンスキーが不正です' }
     const wrapper = await mountPage()
     expect(wrapper.get('[data-testid="start"]').attributes('disabled')).toBeDefined()
     expect(document.body.textContent).toContain('ライセンスキーが不正です')
+  })
+
+  it('外部カメラを選ぶと接続の欄が出て、探す → 接続 → 開始の順に進められる', async () => {
+    const wrapper = await mountPage()
+    expect(wrapper.find('[data-testid="connection"]').exists()).toBe(false)
+
+    await wrapper.get('[data-testid="source-external"]').trigger('click')
+    await flushPromises()
+    expect(wrapper.get('[data-testid="connection"]').text()).toBe('未接続')
+    // つながるまでは開始できない
+    expect(wrapper.get('[data-testid="start"]').attributes('disabled')).toBeDefined()
+
+    await wrapper.get('[data-testid="discover"]').trigger('click')
+    await flushPromises()
+    expect(h.port.startDiscoveryCalls).toBe(1)
+    h.port.emitDevice({ id: 'AA:BB:CC:00:00:01', name: 'Mock BLE Camera 01', rssi: -48 })
+    await flushPromises()
+    expect(wrapper.get('[data-testid="devices"]').text()).toContain('Mock BLE Camera 01')
+
+    await wrapper.get('[data-testid="connect-AA:BB:CC:00:00:01"]').trigger('click')
+    await flushPromises()
+    expect(h.port.connectCalls).toEqual(['AA:BB:CC:00:00:01'])
+    h.port.emitConnection({ state: 'connected', deviceId: 'AA:BB:CC:00:00:01' })
+    await flushPromises()
+    expect(wrapper.get('[data-testid="connection"]').text()).toBe('接続済み')
+
+    await wrapper.get('[data-testid="start"]').trigger('click')
+    await flushPromises()
+    expect(h.port.startCalls).toEqual([['external', { intervalMs: 1000, errorRate: 0.1 }]])
+
+    await wrapper.get('[data-testid="disconnect"]').trigger('click')
+    await flushPromises()
+    expect(h.port.disconnectCalls).toBe(1)
+  })
+
+  it('読み取り中は、どちらのカメラで読み取っているかが出る', async () => {
+    const wrapper = await mountPage()
+    h.port.emitState('scanning', 'external')
+    await flushPromises()
+    expect(wrapper.get('[data-testid="active-source"]').text()).toContain('外部カメラ')
   })
 
   it('アンマウント時に dispose する', async () => {
