@@ -1,6 +1,6 @@
 # 01. アーキテクチャと層構造
 
-> 2026-12-15 追記: プラグインは 2 つのカメラ SDK（端末カメラ・外部 BLE カメラ）を扱う形になりました。この資料の `ScannerSdkAdapter` は今は `BuiltinScannerAdapter`（adapter1）です。2 つ目のアダプターとセッションの層は [12-two-camera-sdks.md](12-two-camera-sdks.md) を見てください。
+> 2026-12-16 更新: 2 つのカメラ SDK（端末カメラ・外部 BLE カメラ）の構成に合わせて、全体図と責務の表を直しました。2 カメラにした理由は [12-two-camera-sdks.md](12-two-camera-sdks.md)、クラスごとの仕様は [16-detailed-design.md](16-detailed-design.md) を見てください。
 
 このリポジトリは「ネイティブ SDK（Java）を Capacitor プラグインで包み、Vue の画面から使う」ための構成を、3 つのフォルダに分けて示しています。
 
@@ -30,12 +30,16 @@ capacitor-plugin-lab/
 │ ════════════════ Capacitor Bridge（JS ⇄ ネイティブの境界）════════════ │
 │ Java: [MockScannerPlugin] … Capacitor との境界（PluginCall / notifyListeners）│
 │        │ ScannerEvents（コールバックの口）                             │
-│       [ScannerSdkAdapter] + [ScanResultMapper] … SDK の型 ⇄ プラグインの型 │
-└────────┼───────────────────────────────────────────────────────────────┘
-         │ implementation files('libs/mock-scanner-sdk.jar')  または  'com.example.mockscanner:mock-scanner-sdk:1.0.0'（aar）
-┌────────┼──────────────── sdk ──────────────────────────────────────────┐
-│ [MockScannerSdk] → ScanListener で結果を流し続ける                      │
-└────────────────────────────────────────────────────────────────────────┘
+│       [ScannerSession] … 読み取るカメラは常に 1 つ（排他）             │
+│        ├ [BuiltinScannerAdapter] + [ScanResultMapper]（adapter1）      │
+│        └ [BleScannerAdapter] + [BleResultMapper]（adapter2）           │
+│          … SDK の型 ⇄ プラグインの型                                  │
+└────────┼──────────────────────────┼────────────────────────────────────┘
+         │ jar または aar           │ libs/mock-ble-camera-sdk.jar
+┌────────┼──────── sdk ──────┐ ┌────┼──────── sdk-ble ─────────────────┐
+│ [MockScannerSdk]            │ │ [MockBleCameraSdk]                    │
+│ ScanListener で結果を流す   │ │ 探す・接続・TriggerListener で結果     │
+└─────────────────────────────┘ └───────────────────────────────────────┘
 ```
 
 依存の向きは常に **上から下の一方向** です。下の層は上の層を知りません。
@@ -50,8 +54,9 @@ capacitor-plugin-lab/
 |---|---|---|---|
 | SDK | `sdk/.../MockScannerSdk.java` ほか | 読み取り結果を作って `ScanListener` に流す | Capacitor、Android、JS |
 | プラグイン（境界） | `plugin/android/.../MockScannerPlugin.java` | JS からの呼び出しを受ける。権限の最終確認。イベントを JS に送る。onPause で停止 | SDK の型の細部 |
-| プラグイン（アダプター） | `ScannerSdkAdapter.java` | SDK の呼び方と、コールバックの受け方を知っている | Capacitor |
-| プラグイン（変換） | `ScanResultMapper.java` | `BarcodeFormat.QR_CODE` → `"qr"` のような変換 | Capacitor、Android |
+| プラグイン（排他） | `ScannerSession.java` | 2 つのアダプターをまとめ、「読み取るカメラは常に 1 つ」を守る | Capacitor、SDK |
+| プラグイン（アダプター） | `BuiltinScannerAdapter.java`・`BleScannerAdapter.java` | それぞれの SDK の呼び方と、コールバックの受け方を知っている（共通の形は `ScannerSourceAdapter`） | Capacitor |
+| プラグイン（変換） | `ScanResultMapper.java`・`BleResultMapper.java` | `BarcodeFormat.QR_CODE` / `Symbology.QR` → `"qr"` のような変換 | Capacitor、Android |
 | プラグイン（契約） | `plugin/src/definitions.ts` | JS から見た API の形（メソッド、イベント名、型、エラーコード） | 実装 |
 | プラグイン（Web） | `plugin/src/web.ts` | ブラウザ用のダミー実装 | ネイティブ |
 | アプリ（ドメイン） | `app/src/domain/scanner.ts` | アプリ内の型と `ScannerPort` | Capacitor、プラグイン |
@@ -62,7 +67,7 @@ capacitor-plugin-lab/
 
 ## なぜ分けるのか
 
-1. **SDK の差し替えを局所化する。** 実物の SDK が届いたとき、書き換えるのは `ScannerSdkAdapter` と `ScanResultMapper`（と jar）だけになります。JS の API と app は変わりません（[04-replace-sdk.md](04-replace-sdk.md)）。
+1. **SDK の差し替えを局所化する。** 実物の SDK が届いたとき、書き換えるのは、そのカメラのアダプターとマッパー（端末カメラなら `BuiltinScannerAdapter` と `ScanResultMapper`）と SDK の依存だけになります。JS の API と app は変わりません（[04-replace-sdk.md](04-replace-sdk.md)）。
 2. **テストしやすくする。** Capacitor に依存しない層は、Android 端末なしで普通の JUnit や Vitest で確かめられます。
    - sdk: JUnit 5（18 件）
    - plugin の Java: JUnit 4（11 件。マッパーとアダプター）

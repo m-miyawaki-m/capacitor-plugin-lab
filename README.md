@@ -38,6 +38,8 @@ capacitor-plugin-lab/
 12. [2 つのカメラ SDK（端末カメラ・外部 BLE カメラ）を 1 つのプラグインで扱う](docs/12-two-camera-sdks.md)
 13. [アーキテクチャの考え方（版・WebView・物理層・UI 層・外部連携）](docs/13-architecture-principles.md)
 14. [テストの手法（6 段のテスト・偽物の使い分け・実機の確認手順）](docs/14-testing-strategy.md)
+15. [シーケンス図集（2 つのカメラ版：起動・読み取り・接続・切り替え・電波切れ・ライフサイクル・失敗時）](docs/15-sequence-diagrams.md)
+16. [詳細設計書（クラス仕様・JS との約束・状態遷移・スレッドと排他・Javadoc との分担）](docs/16-detailed-design.md)
 
 設計書と実装計画: [docs/superpowers/](docs/superpowers/)
 
