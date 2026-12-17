@@ -9,7 +9,7 @@
 ## 工程 1　調査・決めること
 
 ### SDK（メーカー）
-- [ ] 配布の形（jar / aar / Maven リポジトリ）と、入手の方法（認証の有無）
+- [ ] 配布の形（aar か、Maven リポジトリか）と、入手の方法（認証の有無）
 - [ ] 対応する Android の版（minSdk）、必要な権限、依存しているライブラリとその版
 - [ ] API の形：初期化、開始・停止、結果の受け取り方（コールバック / リスナー / 戻り値）、どのスレッドで呼ばれるか
 - [ ] カメラの映像を SDK が表示するのか（View を出すのか）、結果だけ返すのか
@@ -37,10 +37,10 @@
 - [ ] JDK 21、Android SDK（platform 36、build-tools）、Node 22 を入れる（チームで版をそろえる）
 - [ ] Android Studio を入れる（Java のデバッグ、Merged Manifest、Logcat 用）
 - [ ] 端末の USB デバッグを有効にし、`adb devices` で `device` と出る
-- [ ] リポジトリの構成を決める（`sdk/` は不要になり、`plugin/`、`app/`、`api/`、`docs/` など）
+- [ ] リポジトリの構成を決める（このリポジトリの形: アプリ 1 つ・`android/` は 1 か所・プラグインはアプリの中。API を足すなら `api/`。[01](01-architecture.md)）
 - [ ] Capacitor・Gradle・AGP の版を固定する（雛形のツールの版も記録する）
 - [ ] `.gitignore`（`.env`、`local.properties`、`node_modules`、`dist`、ビルドの出力）
-- [ ] `.gitattributes`（Maven リポジトリを置くなら、改行を変換しない設定）
+- [ ] `.gitattributes`（`*.aar` を binary に）
 
 **この工程の出口:** 空のアプリが実機で起動する
 
@@ -48,10 +48,10 @@
 
 ## 工程 3　プラグインの契約（JS の API）を決める
 
-- [ ] `definitions.ts` に、メソッド・イベント・型・エラーコードを書く（SDK 固有の名前を出さない）
+- [ ] `src/externalreader/` に、メソッド・イベント・型・エラーコードを書く（SDK 固有の名前を出さない。Java と同じ名前にする）
 - [ ] 全メソッドに「何をするか・呼ぶ順番・失敗コード」のコメント
-- [ ] ブラウザ用のダミー（`web.ts`）を書き、テストを書く
-- [ ] `npm run build` で README の API の章を作る
+- [ ] ブラウザ用の実装（`ExternalReaderWeb.ts`）を書き、テストを書く
+- [ ] [03 詳細設計](03-detailed-design.md) の表を更新する
 - [ ] アプリ側の担当者と、この契約をレビューする
 
 **この工程の出口:** 契約が決まり、ブラウザのダミーで画面を作り始められる
@@ -60,10 +60,11 @@
 
 ## 工程 4　プラグインの Android 側（SDK の組み込み）
 
-- [ ] SDK を組み込む（jar は `libs/`、aar は Maven リポジトリ。[07](07-jar-and-aar.md)）
-- [ ] aar の場合、アプリの `allprojects.repositories` にもリポジトリを追加する
-- [ ] SDK を呼ぶクラス（アダプター）と、結果を変換するクラス（マッパー）を分け、JUnit を書く
-- [ ] Capacitor に依存するのは、プラグインのクラス 1 つだけにする
+- [ ] SDK を組み込む（.aar を `android/app/libs/` に置く。[04](04-replace-sdk.md)）
+- [ ] .aar が依存しているライブラリを `android/app/build.gradle` に足す
+- [ ] SDK を呼ぶクラス（アダプター）と、結果を変換するクラス（マッパー）を分ける
+- [ ] SDK のクラスを import するのは、そのアダプターとマッパーだけにする
+- [ ] Javadoc を書き、`classSpec` でクラス仕様書を出す（[05](05-build-and-run.md#クラス仕様書javadocを出力する)）
 - [ ] 権限の宣言と確認（`@Permission`、`AndroidManifest.xml`）
 - [ ] ライフサイクル（裏に回る、画面を閉じる、ほかのアプリがカメラを使っている）
 - [ ] スレッド（SDK のコールバックのスレッド、UI スレッドが必要な処理）
@@ -76,9 +77,9 @@
 
 ## 工程 5　アプリの層と画面
 
-- [ ] 層を分ける：画面 → store → Port（インターフェース）→ アダプター（プラグイン・API）
-- [ ] プラグインを import するのはアダプター 1 つだけ
-- [ ] store のテスト（偽物の Port を使う）
+- [ ] 層を分ける：画面 → store → プラグイン（`@/externalreader`）・API クライアント
+- [ ] プラグインを呼ぶのは store だけ（画面から直接呼ばない）
+- [ ] store のテスト（偽物のプラグインを `defineReaderStore` に渡す）
 - [ ] 画面のテスト（主な操作）
 - [ ] 連打、二重の開始、画面の行き来でリスナーが重複しないこと
 - [ ] エラーの表示（SDK のエラー、権限なし、通信エラー）
@@ -90,7 +91,7 @@
 ## 工程 6　API との通信（Prism → 本物）
 
 - [ ] [09](09-prism-mock-connection.md) の方針で、実機から Prism に届くようにする
-- [ ] API クライアントを `src/infrastructure/` に作り、URL は `VITE_API_BASE_URL` から読む
+- [ ] API クライアントを `src/api/` などに作り、URL は `VITE_API_BASE_URL` から読む
 - [ ] OpenAPI から型を作るか決める（例: `openapi-typescript`）。作るなら、定義を変えたら型も作り直す
 - [ ] タイムアウト、再試行、オフラインのときの扱い
 - [ ] 認証トークンの保存（WebView の localStorage でよいか、安全な保存場所が必要か）
@@ -103,7 +104,7 @@
 
 ## 工程 7　実機テスト
 
-- [ ] [08 の第 4 部](08-step-by-step-guide.md) の項目
+- [ ] [05 の「確認すること」](05-build-and-run.md#確認すること空実装のとき) と [02 シーケンス図](02-sequence-diagrams.md) の各流れ
 - [ ] 複数の端末（メーカー、Android の版）
 - [ ] 権限を拒否したとき、「今後表示しない」を選んだとき
 - [ ] 長い時間の連続読み取り（電池、発熱、メモリ）
@@ -133,7 +134,7 @@
 
 - [ ] 配布の方法（Google Play、社内配布、MDM）
 - [ ] Play の場合: 権限の申告、データの安全性の記載、プライバシーポリシー、targetSdk の期限
-- [ ] SDK の版を上げる手順（[04](04-replace-sdk.md) の手順で、プラグインの中だけで済むこと）
+- [ ] SDK の版を上げる手順（[04](04-replace-sdk.md) の手順で、アダプターとマッパーだけで済むこと）
 - [ ] Capacitor の版を上げる手順（公式の移行ガイドを読む。Gradle・AGP も一緒に上がる）
 - [ ] ライセンスキーの期限が切れる前の更新
 
@@ -143,8 +144,8 @@
 
 | 工程 | 資料 |
 |---|---|
-| 1・4 | [04 SDK の差し替え](04-replace-sdk.md)、[07 jar と aar](07-jar-and-aar.md) |
-| 3 | [03 イベント](03-capacitor-events.md)、[06 呼び出し方](06-usage.md) |
-| 5 | [01 アーキテクチャ](01-architecture.md)、[02 データの流れ](02-data-flow.md) |
+| 1・4 | [04 SDK の差し替え](04-replace-sdk.md) |
+| 3 | [03 詳細設計](03-detailed-design.md)、[06 イベント](06-capacitor-events.md) |
+| 5 | [01 構成](01-architecture.md)、[02 シーケンス図](02-sequence-diagrams.md)、[07 アーキテクチャの考え方](07-architecture-principles.md) |
 | 6 | [09 Prism とつなぐ](09-prism-mock-connection.md) |
-| 2・7 | [05 ビルドと実行](05-build-and-run.md)、[08 手順ガイド](08-step-by-step-guide.md) |
+| 2・7 | [05 ビルドと実行](05-build-and-run.md) |

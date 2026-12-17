@@ -1,8 +1,0 @@
-<manifest xmlns:android="http://schemas.android.com/apk/res/android">
-    <!--
-      メーカーの aar は、自分の AndroidManifest を持っていることがある。
-      aar を組み込むと、ここに書いた権限がアプリの AndroidManifest に自動で合流する（マニフェストのマージ）。
-      その様子を確かめるため、カメラ SDK にありがちな「振動」の権限を宣言しておく。
-    -->
-    <uses-permission android:name="android.permission.VIBRATE" />
-</manifest>

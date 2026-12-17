@@ -1,43 +1,96 @@
-# 04. 実物の SDK に差し替える手順
+# 04. SDK を差し替える（.aar を入れる）
 
-## 変える場所・変えない場所
+## 概要
 
-| 場所 | 変えるか | 内容 |
-|---|---|---|
-| `sdk/` | 不要になる | ダミーなので削除するか、残して比較用にする |
-| `plugin/android/libs/` | **変える** | ベンダーの jar を置く（aar はここに置かない。[07](07-jar-and-aar.md)） |
-| `plugin/android/build.gradle` | **変える** | 依存の書き方（ファイル名、Maven リポジトリ） |
-| `app/android/build.gradle` | aar を Maven で使うときだけ変える | `allprojects.repositories` にメーカーの Maven リポジトリを追加する |
-| `plugin/android/src/main/AndroidManifest.xml` | 確認する | SDK が求める権限を追加する |
-| `ScannerSdkAdapter.java` | **変える** | SDK の初期化、開始、停止、コールバックの受け方 |
-| `ScanResultMapper.java` | **変える** | SDK の結果の型を `ScanResultDto` に変換する |
-| `MockScannerPlugin.java` | 少し変えることがある | 権限の別名、カメラプレビューの View を貼る処理など |
-| `plugin/src/definitions.ts` | **変えない**（できるだけ） | JS の契約。変えると app に波及する |
-| `plugin/src/web.ts` | そのまま | ブラウザでの開発用 |
-| `app/` 全体 | **変えない** | ScannerPort より上は SDK を知らない |
+- 触るのは **SDK 1 つにつき 3〜4 ファイル** です。プラグイン本体・JS・画面は触りません。
+  1. `android/app/libs/` に .aar を置く（`camera-sdk.aar` / `device-sdk.aar`）
+  2. その SDK の **Adapter** を、本物の API の呼び方に合わせて書き換える
+  3. その SDK の **Mapper** を、本物の値の表し方に合わせて書き換える
+  4. 空実装（`android/app/src/stub/...`）を、本物と同じ形に直すか削除する
+- .aar を置くと、`android/app/build.gradle` が自動で空実装を外し、.aar を依存に足します。
+- JS に見える形（メソッド・イベント・エラーコード）を変えずに済めば、ここで作業は終わりです。
+
+## SDK を差し替えるとき触るファイル
+
+| SDK | 置くファイル | 書き換えるファイル | 空実装（直すか消す） |
+|---|---|---|---|
+| カメラ用 | `android/app/libs/camera-sdk.aar` | `android/app/src/main/java/com/example/vueproject261217/camera/CameraSdkAdapter.java`<br/>`.../camera/CameraSdkMapper.java` | `android/app/src/stub/camera/java/com/vendor/camerasdk/CameraSdk.java` |
+| 付属機器用 | `android/app/libs/device-sdk.aar` | `android/app/src/main/java/com/example/vueproject261217/device/DeviceSdkAdapter.java`<br/>`.../device/DeviceSdkMapper.java` | `android/app/src/stub/device/java/com/vendor/devicesdk/DeviceSdk.java` |
+| 共通（必要なときだけ） | — | `android/app/src/main/AndroidManifest.xml`（権限）<br/>`android/app/build.gradle`（.aar の名前を変えたいとき・SDK が別のライブラリを要るとき） | — |
+
+触らないファイル: `externalreader/` の Java、`src/externalreader/` の TypeScript、`src/stores/`、画面。
 
 ## 手順
 
-1. **SDK を置く**
-   - jar の場合: `plugin/android/libs/` に置き、`build.gradle` を `implementation files('libs/<vendor>.jar')` にする。
-   - aar の場合: `libs/` に置いて `files()` で参照すると、プラグインのビルド、および `app/android` で `.\gradlew.bat assembleDebug` を実行したときのビルドが失敗します（`Direct local .aar file dependencies are not supported`。このリポジトリで実際に確認済み）。メーカーの Maven リポジトリ、またはローカルの Maven リポジトリの形にして参照します。このリポジトリでは実際に jar と aar を切り替えられるようにしてあります。手順と落とし穴は [07-jar-and-aar.md](07-jar-and-aar.md) を見てください。
-2. **権限を確認する**: SDK のドキュメントにある権限を `AndroidManifest.xml` と `@CapacitorPlugin(permissions = ...)` に追加する。
-3. **ScannerSdkAdapter を書き換える**: `initialize` / `start` / `stop` / `isScanning` / `getVersion` の中身を、実物の SDK の呼び出しに置き換える。SDK のコールバックを受けて、`ScannerEvents` の 3 つのメソッドを呼ぶ。
-4. **ScanResultMapper を書き換える**: SDK の形式名を `qr` / `ean13` / `code128` などの JS 用の名前へ変換する。新しい形式が増えた場合は、`definitions.ts` の `ScanFormat` にも追加する（契約の変更になるので、意識して行う）。
-5. **テストを直す**: `ScanResultMapperTest` と `ScannerSdkAdapterTest` を実物の SDK に合わせる。SDK が Android に依存していて JUnit で動かない場合は、アダプターのテストを Android 端末上のテスト（`androidTest`）に移す。
-6. **ビルドと確認**: `npx cap sync android` を実行してから、端末で確認する（[05-build-and-run.md](05-build-and-run.md)）。
+### 1. .aar を置く
 
-## ライセンスキーについて
+```
+android/app/libs/camera-sdk.aar   ← メーカーのファイル名が違っても、この名前にして置く
+android/app/libs/device-sdk.aar
+```
 
-- 今回のダミー SDK は `initialize(licenseKey)` で `MOCK-` で始まるキーだけを受け付けます。
-- 値は `app/.env` の `VITE_SCANNER_LICENSE_KEY` から読みます（`.env` は git に入れず、`.env.example` をコピーして作る）。
-- **`.env` の値はビルド時にアプリの JS に埋め込まれるため、APK を分解すれば読めます。秘密にはなりません。** 実物の SDK のキーは、多くの場合アプリのパッケージ名と結び付けて発行されます。そのため「埋め込んでも他のアプリでは使えない」ことが前提です。本当に秘密にしたい値は、アプリに入れずサーバー側で扱います。
+Gradle を同期すると、次のように出ます（Android Studio の Build ウィンドウ、または `gradlew` の出力）。
 
-## ありがちな差異と対処
+```
+[ExternalReader] camera SDK = camera-sdk.aar
+[ExternalReader] device SDK = 空実装 (src/stub/device/java)
+```
 
-| 実物の SDK の特徴 | 対処する場所 |
+- 名前を変えたくないときは、`android/app/build.gradle` の `sdkAars` のファイル名を書き換えます。
+- .aar が別のライブラリ（例: `androidx.camera`）に依存しているときは、メーカーの資料にある依存を `android/app/build.gradle` の `dependencies` に足します（ローカルの .aar は依存を自動では連れてこないため）。
+
+### 2. Adapter を書き換える
+
+本物の SDK の資料を見ながら、SDK を呼んでいる部分だけを直します。**public のメソッドの形（`ReaderAdapter` の形と、付属機器の `findDevices` / `connect` / `disconnect`）は変えません。**
+
+| Adapter で直すところ | カメラ（`CameraSdkAdapter`） | 付属機器（`DeviceSdkAdapter`） |
+|---|---|---|
+| import | `com.vendor.camerasdk.*` → 本物のパッケージ | `com.vendor.devicesdk.*` → 本物のパッケージ |
+| SDK を作る | `new CameraSdk(context)` | `new DeviceSdk(context)` |
+| 初期化 | `sdk.init(key)` | `sdk.init(key)` |
+| 開始・停止 | `startScan(callback)` / `stopScan()` | `startTrigger(callback)` / `stopTrigger()` |
+| 探す・つなぐ | — | `discover(...)` / `connect(...)` / `disconnect()` |
+| コールバック | `ScanCallback` | `DiscoveryCallback` / `ConnectionCallback` / `DataCallback` |
+
+守ること:
+
+- SDK の例外・エラー番号は、必ず Mapper で `ReaderException` / `ReadError` に直す（SDK の型をプラグインに漏らさない）。
+- `readStateChange` は、アダプターの `reading` を変えたときに 1 回だけ送る。
+- 本物の SDK がコールバックを UI スレッドで呼んでも、そのまま `listener` に渡してよい。
+- 本物の SDK が Activity を要る場合は、`ExternalReaderPlugin.load()` で `getActivity()` を渡すようにコンストラクタを変える（プラグインで変わるのはこの 1 行だけ）。
+
+### 3. Mapper を書き換える
+
+| Mapper で直すところ | 例 |
 |---|---|
-| カメラのプレビューを画面に表示する必要がある | `MockScannerPlugin` で View を作り、WebView の下か上に重ねる（UI スレッドで行う）。JS に `showPreview` などのメソッドを追加する |
-| `Activity` や `Context` を要求する | `MockScannerPlugin` から `getContext()` / `getActivity()` をアダプターに渡す |
-| コールバックが UI スレッドで来る | そのままでよい（`notifyListeners` はどのスレッドからでも呼べる） |
-| 初期化が非同期（コールバックで完了を知らせる） | `initialize` の `PluginCall` を保持し、完了コールバックで `call.resolve()` する |
+| 形式（`toFormat`） | SDK の番号・名前 → `qr` / `ean13` / `code128` / `datamatrix` / `unknown` |
+| 時刻 | SDK の時刻の形 → ISO 8601（UTC） |
+| エラー（`toReaderException` / `toReadError`） | SDK のエラー番号 → `ReaderException` の定数 |
+| 切断の理由（付属機器） | SDK の理由 → `requested` / `linkLost` |
+
+新しい形式やエラーが要るときだけ、下の [「JS に見える形を変えるとき」](#js-に見える形を変えるとき) に進みます。
+
+### 4. 空実装を直す（または消す）
+
+.aar を置いている間、空実装はビルドに入りません。ただし .aar が無い人・環境（別の PC、CI）では空実装が使われるので、Adapter が呼ぶメソッドがそろっていないとビルドが失敗します。
+
+- .aar をリポジトリにコミットして全員が使う → 空実装は消してよい（`android/app/build.gradle` の切り替えはそのままでよい）。
+- .aar を配らない人がいる → 空実装を本物の SDK と同じパッケージ・クラス・メソッドの形に直す（中身は空でよい。Adapter が呼ぶものだけでよい）。
+
+### 5. 確かめる
+
+1. Android Studio で `android/` を開き、Gradle を同期する（上のログで .aar が選ばれたことを確かめる）
+2. `npm run android`（ビルドして `npx cap sync android`）→ 実機で実行
+3. 画面右上の SDK のバージョンが `-stub` でなくなっていること
+4. 読み取り・切り替え・付属機器の電波切れ・アプリを裏に回す、を実機で試す（[02](02-sequence-diagrams.md) の流れどおりにイベントが届くか）
+
+## JS に見える形を変えるとき
+
+本物の SDK に合わせて、新しい値（形式・エラーコード・結果の項目）を JS に出したくなったら、次をまとめて同じ PR で直します。
+
+| 変えるもの | Java | TypeScript | 文書 |
+|---|---|---|---|
+| 形式を足す | `ReadResult.FORMAT_*` | `ReadResult.ts` の `ReadFormat` | [03](03-detailed-design.md) の 2 章 |
+| エラーコードを足す | `ReaderException` の定数 | `ReaderException.ts` の `ReaderErrorCode` | [03](03-detailed-design.md) の 3 章 |
+| 結果の項目を足す | `ReadResult` のフィールドと `toJSObject()` | `ReadResult.ts` の interface | [03](03-detailed-design.md) の 2 章 |
+| メソッドを足す | `ExternalReaderPlugin` の `@PluginMethod` | `ExternalReaderPlugin.ts`、`ExternalReaderWeb.ts` | [02](02-sequence-diagrams.md)・[03](03-detailed-design.md) |

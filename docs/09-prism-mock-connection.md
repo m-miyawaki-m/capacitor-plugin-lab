@@ -55,18 +55,18 @@ capacitor-plugin-lab/
 ```
 
 ```powershell
-# app/ に、版を固定して入れる（全体に入れない）
+# リポジトリの直下（アプリ）に、版を固定して入れる
 npm install -D @stoplight/prism-cli
 
 # 起動（Windows の PowerShell で）
-npx prism mock ..\api\openapi.yaml -h 127.0.0.1 -p 4010
+npx prism mock api\openapi.yaml -h 127.0.0.1 -p 4010
 ```
 
-`app/package.json` に、起動用のスクリプトを用意しておくと楽です。
+`package.json` に、起動用のスクリプトを用意しておくと楽です。
 
 ```json
 "scripts": {
-  "mock:api": "prism mock ../api/openapi.yaml -h 127.0.0.1 -p 4010"
+  "mock:api": "prism mock api/openapi.yaml -h 127.0.0.1 -p 4010"
 }
 ```
 
@@ -93,8 +93,8 @@ adb reverse --list                   # 設定されたことを確かめる
 ### 3-3. API の URL を環境ごとに分ける
 
 ```
-app/.env.development    VITE_API_BASE_URL=http://localhost:4010
-app/.env.production     VITE_API_BASE_URL=https://api.example.com
+    .env.development    VITE_API_BASE_URL=http://localhost:4010
+    .env.production     VITE_API_BASE_URL=https://api.example.com
 ```
 
 - `npm run build` は production になります。実機で Prism を使う debug ビルドを作るときは、`npx vite build --mode development` のように、モードを指定します。
@@ -102,7 +102,7 @@ app/.env.production     VITE_API_BASE_URL=https://api.example.com
 
 ### 3-4. CapacitorHttp を有効にする
 
-`app/capacitor.config.ts`:
+`capacitor.config.ts`:
 
 ```ts
 plugins: {
@@ -117,7 +117,7 @@ plugins: {
 
 本番の設定（`src/main/`）には触らず、**debug 用のフォルダー** に置きます。Android のビルドは、debug ビルドのときだけ `src/debug/` の内容を重ねます。
 
-`app/android/app/src/debug/res/xml/network_security_config.xml`（新規）:
+`android/app/src/debug/res/xml/network_security_config.xml`（新規）:
 
 ```xml
 <?xml version="1.0" encoding="utf-8"?>
@@ -129,7 +129,7 @@ plugins: {
 </network-security-config>
 ```
 
-`app/android/app/src/debug/AndroidManifest.xml`（新規）:
+`android/app/src/debug/AndroidManifest.xml`（新規）:
 
 ```xml
 <?xml version="1.0" encoding="utf-8"?>
@@ -144,7 +144,7 @@ plugins: {
 
 Vite に関係する設定は、次の 4 つです。
 
-#### (1) 環境変数の型：`app/src/env.d.ts`
+#### (1) 環境変数の型：`src/env.d.ts`
 
 すでにあるライセンスキーの型の横に足します。
 
@@ -166,7 +166,7 @@ interface ImportMetaEnv {
 
 - `VITE_` で始まる変数だけが画面のコードに入ります。**ビルドしたときに値が JS に埋め込まれる** ので、秘密の値は置けません。
 - `.env.development` と `.env.production` には URL しか書かないので git に入れてよい。手元だけで変えたい値は `.env.development.local` に書きます（`*.local` を `.gitignore` に入れる）。
-- 実機用の debug ビルドで Prism を使うためのスクリプトを `app/package.json` に足します。
+- 実機用の debug ビルドで Prism を使うためのスクリプトを `package.json` に足します。
 
 ```json
 "build:dev": "vue-tsc -b && vite build --mode development"
@@ -174,7 +174,7 @@ interface ImportMetaEnv {
 
   実機で Prism につなぐ手順は、`npm run build:dev` → `npx cap sync android` → `npx cap run android` です。
 
-#### (3) `app/vite.config.ts` の `server`
+#### (3) `vite.config.ts` の `server`
 
 ```ts
 export default defineConfig({
@@ -199,7 +199,7 @@ export default defineConfig({
 # ターミナル 1
 npm run dev                                 # 127.0.0.1:5173（上の server 設定）
 # ターミナル 2
-npx prism mock ..\api\openapi.yaml -h 127.0.0.1 -p 4010
+npx prism mock api\openapi.yaml -h 127.0.0.1 -p 4010
 # ターミナル 3
 adb reverse tcp:5173 tcp:5173
 adb reverse tcp:4010 tcp:4010

@@ -1,96 +1,130 @@
-# 01. アーキテクチャと層構造
+# 01. 構成（フォルダー・クラス・JS と Java の対応）
 
-> 2026-12-16 更新: 2 つのカメラ SDK（端末カメラ・外部 BLE カメラ）の構成に合わせて、全体図と責務の表を直しました。2 カメラにした理由は [12-two-camera-sdks.md](12-two-camera-sdks.md)、クラスごとの仕様は [16-detailed-design.md](16-detailed-design.md) を見てください。
+## 概要
 
-このリポジトリは「ネイティブ SDK（Java）を Capacitor プラグインで包み、Vue の画面から使う」ための構成を、3 つのフォルダに分けて示しています。
+- このリポジトリは **アプリ 1 つ（vue-project--261217）** だけでできています。`android/` は 1 か所だけで、プラグイン用・サンプル用の `android/` はありません。
+- ネイティブの処理は **ExternalReader プラグイン 1 つ** にまとめ、アプリの `android/app/src/main/java` の中に直接置いています（npm のプラグインにはしません）。
+- 外部 SDK は 2 つ（**カメラ用 SDK** と **付属機器用 SDK**、どちらも .aar）。SDK ごとに **Adapter（呼び方）と Mapper（値の変換）を 1 組ずつ** 持ちます。
+- .aar は `android/app/libs/` に置きます。置いていない SDK は **空実装**（`android/app/src/stub/`）に自動で切り替わるので、SDK が届く前でもビルドできます。
+- JS 側（`src/externalreader/`）の型は、Java のクラスと **同じ名前・同じファイル名** にしてあります。
 
-## 全体図
+## 前提
+
+| 項目 | 決めたこと |
+|---|---|
+| 使うアプリ | vue-project--261217 の 1 つだけ。他のアプリへの配布・npm 公開はしない |
+| Capacitor | 8 に固定。使うのは `@capacitor/core`・`@capacitor/cli`・`@capacitor/android` だけ（公式プラグインは使わない） |
+| 対象 | Android のみ。minSdk 33（Android 13）以上、compileSdk・targetSdk 36 |
+| 外部 SDK | カメラ用 SDK・付属機器用 SDK の 2 つ（.aar）。同時には使わない |
+| 付属機器のつなぎ方 | BLE（Android 12 以上の新しい権限 `BLUETOOTH_SCAN`・`BLUETOOTH_CONNECT` だけを扱う） |
+| プレビュー | 出さない（値だけを受け取る）。必要になったら別途検討 |
+
+## フォルダー構成
 
 ```
-capacitor-plugin-lab/
-├─ sdk/          ダミー SDK（純粋な Java。ベンダーから届く jar の代役）
-├─ sdk-aar/      同じソースを aar としてビルドする（メーカーの aar の代役）
-├─ vendor-maven/ aar を置いたローカルの Maven リポジトリ（メーカーのリポジトリの代役）
-├─ plugin/       Capacitor プラグイン（npm パッケージ capacitor-mock-scanner）
-├─ app/          Vue3 + Vuetify4 のアプリ（Capacitor で Android に載せる）
-└─ docs/         この資料
+capacitor-plugin-lab/                     ← アプリ vue-project--261217 そのもの
+├─ package.json / capacitor.config.ts     Vue と Capacitor の設定
+├─ src/
+│  ├─ externalreader/                     ★ プラグインの JS 側（Java の externalreader/ と 1 対 1）
+│  ├─ stores/reader.ts                    画面の状態（ExternalReader を呼ぶのはここだけ）
+│  ├─ pages/ReaderPage.vue                画面
+│  └─ components/                         画面の部品
+├─ tests/                                 Vitest（store・画面・ブラウザ用実装）
+├─ android/                               ★ Android Studio で開くのはここ（1 か所だけ）
+│  └─ app/
+│     ├─ build.gradle                     .aar の有無で空実装に切り替える・クラス仕様書（classSpec）
+│     ├─ libs/                            ★ camera-sdk.aar / device-sdk.aar を置く
+│     └─ src/
+│        ├─ main/java/com/example/vueproject261217/
+│        │  ├─ MainActivity.java          プラグインを登録する
+│        │  ├─ externalreader/            ★ プラグイン本体と共通の型
+│        │  ├─ camera/                    ★ CameraSdkAdapter・CameraSdkMapper
+│        │  └─ device/                    ★ DeviceSdkAdapter・DeviceSdkMapper
+│        └─ stub/                         SDK の空実装（.aar が無いときだけ使う）
+│           ├─ camera/java/com/vendor/camerasdk/CameraSdk.java
+│           └─ device/java/com/vendor/devicesdk/DeviceSdk.java
+└─ docs/                                  資料（この文書など）。class-spec/ は classSpec の出力先
 ```
 
-```
-┌──────────────────────── app（TypeScript / Vue）────────────────────────┐
-│ [pages/ScannerPage.vue] ─ props/emit ─ [components/*.vue]  … 見た目     │
-│        │ useScannerStore()                                             │
-│ [stores/scanner.ts]（Pinia）                                 … 状態      │
-│        │ ScannerPort（domain/scanner.ts のインターフェース）            │
-│ [infrastructure/capacitorScannerAdapter.ts]                  … 変換      │
-└────────┼───────────────────────────────────────────────────────────────┘
-         │ import { MockScanner } from 'capacitor-mock-scanner'
-┌────────┼──────────────── plugin ───────────────────────────────────────┐
-│ JS:  [definitions.ts]（契約） [index.ts]（registerPlugin） [web.ts]    │
-│ ════════════════ Capacitor Bridge（JS ⇄ ネイティブの境界）════════════ │
-│ Java: [MockScannerPlugin] … Capacitor との境界（PluginCall / notifyListeners）│
-│        │ ScannerEvents（コールバックの口）                             │
-│       [ScannerSession] … 読み取るカメラは常に 1 つ（排他）             │
-│        ├ [BuiltinScannerAdapter] + [ScanResultMapper]（adapter1）      │
-│        └ [BleScannerAdapter] + [BleResultMapper]（adapter2）           │
-│          … SDK の型 ⇄ プラグインの型                                  │
-└────────┼──────────────────────────┼────────────────────────────────────┘
-         │ jar または aar           │ libs/mock-ble-camera-sdk.jar
-┌────────┼──────── sdk ──────┐ ┌────┼──────── sdk-ble ─────────────────┐
-│ [MockScannerSdk]            │ │ [MockBleCameraSdk]                    │
-│ ScanListener で結果を流す   │ │ 探す・接続・TriggerListener で結果     │
-└─────────────────────────────┘ └───────────────────────────────────────┘
+## 全体の形
+
+```mermaid
+flowchart TB
+  subgraph Vue["Vue（WebView）"]
+    Page["pages/ReaderPage.vue<br/>components/*.vue"] --> Store["stores/reader.ts"]
+    Store --> JS["src/externalreader/<br/>ExternalReader（registerPlugin）"]
+  end
+  JS == "Capacitor Bridge" ==> Plugin
+  subgraph Native["android/app（Java）"]
+    Plugin["externalreader/<br/>ExternalReaderPlugin"]
+    Plugin --> CA["camera/<br/>CameraSdkAdapter"]
+    Plugin --> DA["device/<br/>DeviceSdkAdapter"]
+    CA --- CM["camera/<br/>CameraSdkMapper"]
+    DA --- DM["device/<br/>DeviceSdkMapper"]
+    CA -. "ReaderListener" .-> Plugin
+    DA -. "ReaderListener" .-> Plugin
+  end
+  CA --> CSDK["libs/camera-sdk.aar<br/>（無ければ stub/camera）"]
+  DA --> DSDK["libs/device-sdk.aar<br/>（無ければ stub/device）"]
 ```
 
-依存の向きは常に **上から下の一方向** です。下の層は上の層を知りません。
+## 層ごとの役割と「知ってよいもの」
 
-- sdk は Capacitor も Android も知らない
-- plugin の Java 側で Capacitor を知っているのは `MockScannerPlugin` だけ
-- app の中でプラグインを import しているのは `capacitorScannerAdapter.ts` だけ
-
-## 各層の責務
-
-| 層 | ファイル | 責務 | 知らないこと |
+| 層 | 場所 | 役割 | import してよいもの |
 |---|---|---|---|
-| SDK | `sdk/.../MockScannerSdk.java` ほか | 読み取り結果を作って `ScanListener` に流す | Capacitor、Android、JS |
-| プラグイン（境界） | `plugin/android/.../MockScannerPlugin.java` | JS からの呼び出しを受ける。権限の最終確認。イベントを JS に送る。onPause で停止 | SDK の型の細部 |
-| プラグイン（排他） | `ScannerSession.java` | 2 つのアダプターをまとめ、「読み取るカメラは常に 1 つ」を守る | Capacitor、SDK |
-| プラグイン（アダプター） | `BuiltinScannerAdapter.java`・`BleScannerAdapter.java` | それぞれの SDK の呼び方と、コールバックの受け方を知っている（共通の形は `ScannerSourceAdapter`） | Capacitor |
-| プラグイン（変換） | `ScanResultMapper.java`・`BleResultMapper.java` | `BarcodeFormat.QR_CODE` / `Symbology.QR` → `"qr"` のような変換 | Capacitor、Android |
-| プラグイン（契約） | `plugin/src/definitions.ts` | JS から見た API の形（メソッド、イベント名、型、エラーコード） | 実装 |
-| プラグイン（Web） | `plugin/src/web.ts` | ブラウザ用のダミー実装 | ネイティブ |
-| アプリ（ドメイン） | `app/src/domain/scanner.ts` | アプリ内の型と `ScannerPort` | Capacitor、プラグイン |
-| アプリ（アダプター） | `app/src/infrastructure/capacitorScannerAdapter.ts` | `ScannerPort` をプラグインで実装する。文字列の時刻を `Date` に直す | 画面 |
-| アプリ（組み立て） | `app/src/composition.ts` | どのポートの実装を使うかを決める | — |
-| アプリ（状態） | `app/src/stores/scanner.ts` | 状態、入力チェック、結果の上限（100 件） | プラグイン |
-| アプリ（画面） | `pages/`、`components/` | 表示と操作 | ポートの実装 |
+| 画面 | `src/pages/`・`src/components/` | 表示と操作だけ | store、`@/externalreader` の型 |
+| store | `src/stores/reader.ts` | 状態と判断（開始してよいか、どのエラーを出すか） | `@/externalreader` |
+| プラグインの JS 側 | `src/externalreader/` | 型の定義と `registerPlugin`、ブラウザ用の実装 | `@capacitor/core` |
+| プラグイン本体 | `externalreader/ExternalReaderPlugin` | JS の呼び出しを受ける・イベントを送る・排他・権限・ライフサイクル | Capacitor、`externalreader/` の型、2 つのアダプター |
+| アダプター | `camera/CameraSdkAdapter`・`device/DeviceSdkAdapter` | SDK の呼び方とコールバックの受け方 | その SDK、`externalreader/` の型、自分のマッパー |
+| マッパー | `camera/CameraSdkMapper`・`device/DeviceSdkMapper` | SDK の値 → プラグインの値 | その SDK、`externalreader/` の型 |
+| SDK | `libs/*.aar`（無ければ `stub/`） | 物理的な読み取り | — |
 
-## なぜ分けるのか
+**SDK のクラス（`com.vendor.*`）を import してよいのは、そのSDK のアダプターとマッパーだけ** です。プラグイン本体と JS は SDK の名前を知りません。だから SDK を差し替えても、変わるのはアダプターとマッパーだけで済みます（[04-replace-sdk.md](04-replace-sdk.md)）。
 
-1. **SDK の差し替えを局所化する。** 実物の SDK が届いたとき、書き換えるのは、そのカメラのアダプターとマッパー（端末カメラなら `BuiltinScannerAdapter` と `ScanResultMapper`）と SDK の依存だけになります。JS の API と app は変わりません（[04-replace-sdk.md](04-replace-sdk.md)）。
-2. **テストしやすくする。** Capacitor に依存しない層は、Android 端末なしで普通の JUnit や Vitest で確かめられます。
-   - sdk: JUnit 5（18 件）
-   - plugin の Java: JUnit 4（11 件。マッパーとアダプター）
-   - plugin の Web 実装: Vitest（11 件）
-   - app: Vitest（46 件。store は偽のポート、アダプターは偽のプラグインを使う。1 件は本物の Web 実装までつなぐ結合テスト）
-3. **ブラウザだけで画面を作れる。** `web.ts` があるので、`npm run dev` で端末なしに画面を作り込めます。
+## Java のクラス一覧
 
-## 「動いても失敗」とみなすこと
-
-- 画面のコンポーネントがプラグインを直接呼んでいる。この状態だと SDK の差し替えが画面にまで波及します。
-- SDK 固有の型や名前（`QR_CODE`、Java のクラス名）が JS 側にそのまま出ている。
-
-確認方法の例: `git grep capacitor-mock-scanner app/src` の結果が `capacitorScannerAdapter.ts` だけであること。
-
-## エラーの扱い
-
-| 種類 | 例 | 届き方 | 読み取り |
+| パッケージ | クラス | 役割 | JS に出るか |
 |---|---|---|---|
-| 呼び出しの失敗 | `E_LICENSE_INVALID` `E_NOT_INITIALIZED` `E_ALREADY_SCANNING` `E_INVALID_ARGUMENT` `PERMISSION_DENIED` | Promise の reject（`{ code, message }`） | 始まらない |
-| 読み取り中の一時的なエラー | `E_SENSOR_TIMEOUT` | `scanError` イベント | **止まらない** |
+| （直下） | `MainActivity` | `registerPlugin(ExternalReaderPlugin.class)` で登録する | — |
+| `externalreader` | `ExternalReaderPlugin` | プラグイン本体（`@CapacitorPlugin(name = "ExternalReader")`） | ○ |
+| | `ReaderAdapter` | 2 つのアダプターの共通の形（初期化・開始・停止・片付け） | — |
+| | `ReaderListener` | アダプター → プラグインの知らせ（メソッド名 = イベント名） | — |
+| | `ReaderCallback<T>` | 探す・つなぐの結果を 1 回だけ返す口 | — |
+| | `ReaderSource` | `camera` / `device` | ○ |
+| | `ReaderException` | メソッドの失敗とエラーコードの一覧 | ○ |
+| | `ReadResult` | 読み取り結果（イベント `readResult`） | ○ |
+| | `ReadError` | 読み取り中の一時的なエラー（イベント `readError`） | ○ |
+| | `ReadStateChange` | 読み取りの状態の変化（イベント `readStateChange`） | ○ |
+| | `ConnectionChange` | 付属機器の接続の変化（イベント `connectionChange`） | ○ |
+| | `DeviceInfo` | 見つかった付属機器 | ○ |
+| | `SdkInfo` | 2 つの SDK のバージョン | ○ |
+| `camera` | `CameraSdkAdapter` / `CameraSdkMapper` | カメラ用 SDK を包む / 値を直す | — |
+| `device` | `DeviceSdkAdapter` / `DeviceSdkMapper` | 付属機器用 SDK を包む / 値を直す | — |
 
-読み取りが止まるのは、停止操作、アプリが裏に回ったとき（onPause）、権限がないときだけです。
+各クラスの詳しい仕様は Javadoc から出力したクラス仕様書（`docs/class-spec/`、[05-build-and-run.md](05-build-and-run.md#クラス仕様書javadocを出力する)）を見てください。
 
-## iOS の場合（参考）
+## JS と Java の対応（名前は 1 対 1）
 
-今回は Android だけです。iOS に対応する場合は `plugin/ios/Sources/.../MockScannerPlugin.swift` に `CAPPlugin` を継承したクラスを書き、`notifyListeners` で同じイベント名を送ります。JS 側（definitions.ts）と app はそのまま使えます。
+| TypeScript（`src/externalreader/`） | Java（`externalreader/`） | 中身 |
+|---|---|---|
+| `ExternalReaderPlugin.ts` の `ExternalReaderPlugin` | `ExternalReaderPlugin` | メソッド（`@PluginMethod` と同じ名前） |
+| `ReaderSource.ts` の `ReaderSource` | `ReaderSource` | `'camera' \| 'device'` |
+| `ReaderException.ts` の `ReaderException`・`ReaderErrorCode` | `ReaderException` とその定数 | `{ code, message }` |
+| `ReadResult.ts` の `ReadResult`・`ReadFormat` | `ReadResult` と `FORMAT_*` | 読み取り結果 |
+| `ReadError.ts` の `ReadError` | `ReadError` | 一時的なエラー |
+| `ReadStateChange.ts` の `ReadStateChange`・`ReadState` | `ReadStateChange` と `READING`・`STOPPED` | 状態の変化 |
+| `ConnectionChange.ts` の `ConnectionChange`・`ConnectionState`・`DisconnectReason` | `ConnectionChange` とその定数 | 接続の変化 |
+| `DeviceInfo.ts` の `DeviceInfo` | `DeviceInfo` | 見つかった機器 |
+| `SdkInfo.ts` の `SdkInfo` | `SdkInfo` | SDK のバージョン |
+| `ExternalReaderWeb.ts`（JS だけ） | — | ブラウザ用の実装（空実装と同じ動き） |
+| `index.ts`（JS だけ） | — | `registerPlugin('ExternalReader')` |
+| — | `ReaderAdapter`・`ReaderListener`・`ReaderCallback`（Java だけ） | ネイティブの中だけで使う |
+
+Java の各データクラスは `toJSObject()` を持ち、そのキー名が TypeScript の interface のプロパティ名と同じです。片方を変えたら、もう片方も同じ PR で変えます。
+
+## 次に読むもの
+
+- 動きの順番: [02-sequence-diagrams.md](02-sequence-diagrams.md)
+- JS との約束・状態遷移・スレッド: [03-detailed-design.md](03-detailed-design.md)
+- SDK を差し替える: [04-replace-sdk.md](04-replace-sdk.md)
