@@ -96,6 +96,31 @@ npm run dev
 5. 読み取り中にホームへ戻り、アプリに戻ると状態が `STOPPED` になっている
 6. Logcat に `[MockScannerSdk] scanned ...` が流れる
 
+## Android Studio で開くフォルダー
+
+このリポジトリには `android` という名前のフォルダーが 2 つ（`app/android` と `plugin/android`）あり、ほかに SDK 用の Gradle プロジェクトが 3 つ（`sdk/`・`sdk-ble/`・`sdk-aar/`）あります。**Android Studio で開くのは `app/android` だけ**です。
+
+| フォルダー | 役割 | Android Studio で開く？ |
+|---|---|---|
+| `app/android` | アプリ本体（実機に入れる APK） | **開く（これだけ）** |
+| `plugin/android` | プラグインの Java | 開かない（`app/android` を開くと一緒に出る） |
+| `sdk/` | 端末カメラ用ダミー SDK → jar | 開かない（SDK を直すときだけ `gradlew` で使う） |
+| `sdk-ble/` | BLE カメラ用ダミー SDK → jar | 同上 |
+| `sdk-aar/` | 同じ SDK を aar にする（メーカー aar の代役） | 同上 |
+
+**なぜ `app/android` だけでよいか:** `npx cap sync android` が生成する `app/android/capacitor.settings.gradle` に、次の行があるからです（自動生成なので手で直さない）。
+
+```groovy
+include ':capacitor-mock-scanner'
+project(':capacitor-mock-scanner').projectDir = new File('../../plugin/android')
+```
+
+このため `app/android` を開くと、左のツリーに `capacitor-mock-scanner` モジュールとしてプラグインの Java が出てきて、そのまま編集やブレークポイントができます。開くときは `cd app; npx cap open android` を使うのが確実です。プラグインを追加・更新したのにツリーに出ないときは、先に `npx cap sync android` を実行してから Gradle Sync をやり直します。
+
+**`app/android` と `plugin/android` を 1 つにまとめない理由:** プラグインは npm パッケージとして自分の Android コードを持ち運ぶのが Capacitor の標準の形です。アプリ側はそれを `node_modules`（このリポジトリでは `plugin/` への参照）から読み込みます。
+
+**SDK の 3 つ:** ここで作った jar は `plugin/android/libs/`、aar は `vendor-maven/` に置かれ、プラグインは「出来上がった部品」として使うだけです（[07-jar-and-aar.md](07-jar-and-aar.md)）。メーカーの本物の SDK が届けば、この 3 つは使わなくなります。
+
 ## 変更したときの再ビルドの順番
 
 | 変えた場所 | やること |

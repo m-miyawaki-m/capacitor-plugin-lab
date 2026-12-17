@@ -54,6 +54,20 @@ npm run build; npx cap sync android
 npx cap run android              # USB 接続した実機で確認
 ```
 
+## Android Studio で開くフォルダー
+
+`settings.gradle` を持つ Gradle プロジェクトが 5 つありますが、**Android Studio で開くのは `app/android` だけ**です（`cd app; npx cap open android`）。プラグインの Java（`plugin/android`）は、そこに `:capacitor-mock-scanner` モジュールとして読み込まれます。
+
+| フォルダー | 役割 | Android Studio で開く？ |
+|---|---|---|
+| `app/android` | アプリ本体（実機に入れる APK） | **開く（これだけ）** |
+| `plugin/android` | プラグインの Java | 開かない（`app/android` を開くと一緒に出る） |
+| `sdk/` | 端末カメラ用ダミー SDK → jar | 開かない（SDK を直すときだけ `gradlew` で使う） |
+| `sdk-ble/` | BLE カメラ用ダミー SDK → jar | 同上 |
+| `sdk-aar/` | 同じ SDK を aar にする（メーカー aar の代役） | 同上 |
+
+詳しくは [05-build-and-run.md](docs/05-build-and-run.md#android-studio-で開くフォルダー) を見てください。
+
 ## 版
 
 Capacitor 8.7.1 / compileSdk・targetSdk 36 / minSdk 33（Android 13 以上） / JDK 21 / Node 22 / Vue 3.5 / Vuetify 4.3 / Pinia 4.1
