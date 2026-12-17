@@ -4,5 +4,3 @@
 *.jar binary
 *.png binary
 *.aar binary
-# 公開済みの Maven リポジトリ（チェックサム付き）は 1 バイトも変えない
-vendor-maven/** -text

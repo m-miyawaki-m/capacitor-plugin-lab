@@ -6,6 +6,8 @@ local.properties
 .idea/
 *.iml
 .env
-app/android/app/src/main/assets/public/
+android/app/src/main/assets/public/
 .superpowers/
 bin/
+# Javadoc から出力するクラス仕様書（生成物。cd android && .\gradlew.bat classSpec で作る）
+docs/class-spec/

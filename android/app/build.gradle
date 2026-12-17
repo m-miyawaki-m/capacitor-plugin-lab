@@ -1,0 +1,125 @@
+apply plugin: 'com.android.application'
+
+// =====================================================================
+// 外部 SDK（.aar）の置き場所と、無いときの空実装への切り替え
+//
+//   app/libs/camera-sdk.aar がある → それを使う（src/stub/camera/java は使わない）
+//   app/libs/camera-sdk.aar がない → src/stub/camera/java の空実装を使う（ビルドは通る）
+//   device-sdk.aar も同じ。2 つは別々に判定するので、片方だけ届いた状態でもビルドできる。
+//
+// 空実装は、本物の SDK と同じパッケージ・同じクラス名で作ってある。両方あると「同じクラスが 2 つ」
+// になってビルドが失敗するので、必ずどちらか一方だけを使う（この切り替えがそれを守る）。
+// SDK を差し替えるときに触るファイルは README の「SDK を差し替えるとき触るファイル」を参照。
+// =====================================================================
+def sdkAars = [
+    camera: file('libs/camera-sdk.aar'),
+    device: file('libs/device-sdk.aar'),
+]
+sdkAars.each { name, aar ->
+    logger.lifecycle("[ExternalReader] ${name} SDK = ${aar.exists() ? aar.name : '空実装 (src/stub/' + name + '/java)'}")
+}
+
+android {
+    namespace = "com.example.vueproject261217"
+    compileSdk = rootProject.ext.compileSdkVersion
+    defaultConfig {
+        applicationId "com.example.vueproject261217"
+        minSdkVersion rootProject.ext.minSdkVersion
+        targetSdkVersion rootProject.ext.targetSdkVersion
+        versionCode 1
+        versionName "1.0"
+        aaptOptions {
+             // Files and dirs to omit from the packaged assets dir, modified to accommodate modern web apps.
+             // Default: https://android.googlesource.com/platform/frameworks/base/+/282e181b58cf72b6ca770dc7ca5f91f135444502/tools/aapt/AaptAssets.cpp#61
+            ignoreAssetsPattern = '!.svn:!.git:!.ds_store:!*.scc:.*:!CVS:!thumbs.db:!picasa.ini:!*~'
+        }
+    }
+    buildTypes {
+        release {
+            minifyEnabled false
+            proguardFiles getDefaultProguardFile('proguard-android.txt'), 'proguard-rules.pro'
+        }
+    }
+    sourceSets {
+        main {
+            java {
+                // .aar が無い SDK だけ、空実装のフォルダーをソースに足す
+                sdkAars.each { name, aar ->
+                    if (!aar.exists()) {
+                        srcDir "src/stub/${name}/java"
+                    }
+                }
+            }
+        }
+    }
+}
+
+repositories {
+    flatDir{
+        dirs '../capacitor-cordova-android-plugins/src/main/libs', 'libs'
+    }
+}
+
+dependencies {
+    // .aar が置いてある SDK だけを依存に足す（app モジュールなので、ローカルの .aar をそのまま使える）
+    sdkAars.each { name, aar ->
+        if (aar.exists()) {
+            implementation files(aar)
+        }
+    }
+    implementation fileTree(include: ['*.jar'], dir: 'libs')
+    implementation "androidx.appcompat:appcompat:$androidxAppCompatVersion"
+    implementation "androidx.coordinatorlayout:coordinatorlayout:$androidxCoordinatorLayoutVersion"
+    implementation "androidx.core:core-splashscreen:$coreSplashScreenVersion"
+    implementation project(':capacitor-android')
+    implementation project(':capacitor-cordova-android-plugins')
+}
+
+apply from: 'capacitor.build.gradle'
+
+// =====================================================================
+// クラス仕様書（Javadoc）を出力する
+//
+//   cd android
+//   .\gradlew.bat classSpec        （Windows）
+//   → docs/class-spec/index.html を開く
+//
+// 対象は com.example.vueproject261217 以下（ExternalReader プラグイン・camera・device）。
+// SDK の空実装（src/stub）は仕様書に載せない。依存の解決にだけ使う。
+// コンパイル済みのクラスを参照に使うので、先に compileDebugJavaWithJavac が走る。
+// =====================================================================
+android.applicationVariants.configureEach { variant ->
+    if (variant.name != 'debug') {
+        return
+    }
+    def javaCompile = variant.javaCompileProvider
+    tasks.register('classSpec', Javadoc) {
+        group = 'documentation'
+        description = 'ExternalReader プラグインのクラス仕様書（Javadoc）を docs/class-spec に出力する'
+        dependsOn javaCompile
+        source = fileTree('src/main/java') { include 'com/example/vueproject261217/**/*.java' }
+        classpath = files(android.bootClasspath) +
+            files(javaCompile.map { it.classpath }) +
+            files(javaCompile.flatMap { it.destinationDirectory })
+        destinationDir = file("${rootDir}/../docs/class-spec")
+        title = 'vue-project--261217 ExternalReader クラス仕様書'
+        options.encoding = 'UTF-8'
+        options.docEncoding = 'UTF-8'
+        options.charSet = 'UTF-8'
+        options.locale = 'ja_JP'
+        // package-private まで載せる（アダプターのテスト用コンストラクタなど、同じパッケージ内の約束も仕様のうち）
+        options.memberLevel = JavadocMemberLevel.PACKAGE
+        options.noTimestamp = true
+        // 書き方の誤り（閉じていないタグなど）は警告にする。説明の書き漏れ（-missing）は警告にしない
+        options.addBooleanOption('Xdoclint:all,-missing', true)
+    }
+}
+
+try {
+    def servicesJSON = file('google-services.json')
+    if (servicesJSON.text) {
+        apply plugin: 'com.google.gms.google-services'
+    }
+} catch(Exception e) {
+    logger.info("google-services.json not found, google-services plugin not applied. Push Notifications won't work")
+}
