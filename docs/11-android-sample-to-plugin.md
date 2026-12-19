@@ -4,6 +4,7 @@
 
 - メーカーの SDK に付いてくる Android のサンプルコードは、ふつう **Activity の中に全部が書かれて** います（`onCreate` で SDK を作り、ボタンで開始し、結果を `TextView` に出す）。Capacitor では、その Activity の役目を **`Plugin` クラス** が引き受けます。画面は WebView（Vue）に移ります。
 - 変換は「Activity の何を、Plugin の何に置き換えるか」の対応表で考えると迷いません。この資料では項目ごとに対応をまとめます。
+- 最初に **「0. 全体マップ」** で、部品とつながりを 1 枚の図で見渡せます。
 - **今回まとめたのは「1. Plugin クラスの使い方」です。** 2 以降は見出しと要点だけ先に置き、順に書き足していきます。
 - ExternalReader（このリポジトリのプラグイン）は、ここでの変換をすべて済ませた完成形です。各項目に、どこを見ればよいかを書いています。
 - Capacitor 8.7.1 の `core` の中身（`com.getcapacitor.Plugin` と `PluginCall`）で、メソッドの有無と非推奨の印を確かめて書いています。
@@ -19,6 +20,93 @@
 | 5 | 結果を画面に出す | `textView.setText(...)` | `resolve` / `notifyListeners` で JS へ送り、Vue で表示 | 予定（[06](06-capacitor-events.md) に一部あり） |
 | 6 | SDK の組み込み（Gradle・Manifest） | サンプルの `build.gradle` / `AndroidManifest.xml` | アプリの `android/app` に移す（[04](04-replace-sdk.md) に一部あり） | 予定 |
 | 7 | JS 側の定義 | なし | `registerPlugin` と型定義（Java と同じ名前） | 予定 |
+
+---
+
+## 0. 全体マップ（Capacitor ＋ Java プラグイン）
+
+Capacitor の Java プラグインを作るときに出てくる部品と、そのつながりを 1 枚にしたものです。サンプルコードを変換するときは、**サンプルの各行が、この図のどの箱に引っ越すか** を考えます。箱の中の番号は、この資料の項目番号です。
+
+```mermaid
+flowchart TB
+  subgraph WEB["WebView（JS・Vue）"]
+    direction TB
+    UI["画面 Vue<br/>ReaderPage.vue<br/>（サンプルの layout XML・TextView・Button の代わり）⑤"]
+    STORE["状態 Pinia store<br/>stores/reader.ts"]
+    REG["registerPlugin('ExternalReader')<br/>externalreader/index.ts ⑦"]
+    TYPES["型定義（Java と同じ名前）<br/>ExternalReaderPlugin.ts など ⑦"]
+    WEBIMPL["Web 実装<br/>ExternalReaderWeb.ts<br/>（ブラウザで動かすとき）"]
+    UI --> STORE --> REG
+    TYPES -.型.-> REG
+    REG -.ブラウザのとき.-> WEBIMPL
+  end
+
+  BRIDGE{{"Capacitor Bridge<br/>JS → Java：メソッド呼び出し（引数は JSON）<br/>Java → JS：Promise の結果・イベント"}}
+
+  subgraph NATIVE["ネイティブ（Java・android/app）"]
+    direction TB
+    MAIN["MainActivity extends BridgeActivity<br/>registerPlugin(XxxPlugin.class) ①-1"]
+    subgraph PLUGIN["@CapacitorPlugin(name = 'ExternalReader')<br/>ExternalReaderPlugin extends Plugin ①"]
+      direction TB
+      LOAD["load()<br/>（サンプルの onCreate）①-3"]
+      METHOD["@PluginMethod xxx(PluginCall call)<br/>（サンプルの onClick）①-4"]
+      CALL["PluginCall<br/>getString / getInt …（引数）①-5<br/>resolve / reject（1 回の結果）①-6"]
+      NOTIFY["notifyListeners('readResult', …)<br/>（何度も届く結果）①-7"]
+      LIFE["handleOnPause / handleOnDestroy …<br/>（サンプルの onPause など）①-8"]
+      PERM["@Permission ＋ @PermissionCallback ②"]
+      ACT["startActivityForResult ＋ @ActivityCallback ③"]
+      CONF["getConfig()<br/>capacitor.config.ts の plugins.ExternalReader ①-10"]
+      CTX["getContext() / getActivity() / getBridge()<br/>（サンプルの this）①-2"]
+      METHOD --> CALL
+    end
+    ADAPTER["アダプター・マッパー<br/>CameraSdkAdapter / DeviceSdkAdapter<br/>（SDK の言葉 ⇄ プラグインの言葉）"]
+    SDK[("メーカーの SDK（.aar）<br/>libs/*.aar ⑥")]
+    MAIN --> PLUGIN
+    PLUGIN --> ADAPTER --> SDK
+    SDK -.コールバック.-> ADAPTER -.ReaderListener.-> NOTIFY
+  end
+
+  subgraph OS["Android OS"]
+    direction LR
+    MANI["AndroidManifest.xml<br/>build.gradle ⑥"]
+    OSPERM["権限ダイアログ"]
+    OSLIFE["Activity のライフサイクル"]
+    OTHER["別の Activity<br/>（SDK の画面など）④"]
+  end
+
+  REG <==> BRIDGE <==> PLUGIN
+  PERM -.-> OSPERM
+  LIFE -.-> OSLIFE
+  ACT -.-> OTHER
+  SDK -.-> MANI
+```
+
+### 3 つの流れ
+
+| 流れ | 道すじ | Java で書くところ | JS で書くところ |
+|---|---|---|---|
+| **呼び出し → 1 回の結果** | 画面 → store → `ExternalReader.startRead()` → Bridge → `@PluginMethod` → アダプター → SDK → `call.resolve()` → Bridge → `await` が終わる | `@PluginMethod`、`call.resolve` / `call.reject` | `await ExternalReader.xxx()`、`catch (e) { e.code }` |
+| **何度も届く結果（イベント）** | SDK のコールバック → アダプター → `ReaderListener` → `notifyListeners` → Bridge → `addListener` の関数 → store → 画面 | `notifyListeners("名前", data)` | `ExternalReader.addListener('名前', fn)` |
+| **Android 側からの割り込み** | OS（裏に回る・権限の結果・別画面の結果）→ `handleOnPause` / `@PermissionCallback` / `@ActivityCallback` → 必要なら `resolve` やイベントで JS へ | `handleOn...`、各 Callback | `requestPermissions()` の結果、イベント |
+
+### 箱ごとの対応（サンプルコード → どこへ）
+
+| 箱 | サンプルコードでの姿 | このリポジトリのファイル | 項目 |
+|---|---|---|---|
+| 画面 | `activity_main.xml`、`Button`、`TextView` | `src/pages/ReaderPage.vue` | 5 |
+| 状態 | Activity のフィールド | `src/stores/reader.ts` | 5 |
+| JS の入り口と型 | なし | `src/externalreader/index.ts`、`ExternalReaderPlugin.ts` ほか | 7 |
+| Bridge | なし（Capacitor が用意する） | ― | ― |
+| 登録 | `AndroidManifest.xml` の `<activity>` | `MainActivity.java` | 1-1 |
+| Plugin クラス | `MainActivity`（`AppCompatActivity`）そのもの | `externalreader/ExternalReaderPlugin.java` | 1 |
+| 権限 | `requestPermissions` / `onRequestPermissionsResult` | `ExternalReaderPlugin.java` の `@Permission` | 2 |
+| 別画面の結果 | `startActivityForResult` / `onActivityResult` | （未使用） | 3 |
+| アダプター・マッパー | なし（Activity から SDK を直接呼ぶ） | `camera/`、`device/` | 1-12 |
+| SDK | `libs/*.aar`、`build.gradle` の依存 | `android/app/libs/`、`android/app/build.gradle` | 6 |
+| 設定値 | 定数、`strings.xml` | `capacitor.config.ts`（今は未使用） | 1-10 |
+
+- **いちばん大事な境界は Bridge です。** Bridge を通るのは JSON にできる値だけ（文字列・数・真偽・オブジェクト・配列）なので、SDK のオブジェクトや `Bitmap` はそのまま渡せません。Java 側で `JSObject` に詰め直します（ExternalReader の `toJSObject()`）。
+- アダプター・マッパーの層は、Capacitor の決まりではなく、このリポジトリの設計です。SDK が 1 つで差し替える予定がなければ、Plugin から SDK を直接呼んでもかまいません。
 
 ---
 
