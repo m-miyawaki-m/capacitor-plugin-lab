@@ -84,6 +84,7 @@ npx cap run android         # USB 接続した実機で実行（または Androi
 9. [USB の実機アプリと PC の Prism モックをつなぐ（設計段階）](docs/09-prism-mock-connection.md)
 10. [本番のアプリを作るときの工程別 TODO](docs/10-implementation-todo.md)
 11. [Android のサンプルコードを Capacitor プラグインに変換する方法（0. 全体マップ・1. Plugin クラスの使い方）](docs/11-android-sample-to-plugin.md)
+12. [Activity → Plugin 移行 マッピング表・動作確認票](docs/12-activity-to-plugin-mapping.md)（記入用 Excel: [docs/migration/activity-to-plugin-mapping.xlsx](docs/migration/activity-to-plugin-mapping.xlsx)）
 
 ## 版
 
